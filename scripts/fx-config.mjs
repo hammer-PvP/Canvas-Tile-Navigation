@@ -7,6 +7,7 @@ import {
 import { resolveTile } from "./route-service.mjs";
 import { effectAreaIsActive, setEffectAreaActive } from "./effect-area-state.mjs";
 import { JB2A_FACETS, indexJB2APaths, facetValues, filterJB2AIndex } from "./jb2a-browser-filters.mjs";
+import { MAX_DELAY_SECONDS, normalizeTiming } from "./fx-timeline.mjs";
 
 const escape = (value) => foundry.utils.escapeHTML(String(value ?? ""));
 const label = (key) => game.i18n.localize(`CTN.FX.${key}`);
@@ -19,6 +20,7 @@ const input = (name, value, type = "number", attrs = "") =>
  * serialized JSON flag. They cannot create mechanical interaction areas. */
 function layerHTML(layer, index, positionOpts, otherTiles) {
   const uid = escape(layer.id);
+  const timing = normalizeTiming(layer, index - 1);
   const textInput = (field, value, type = "text", attrs = "") =>
     `<input type="${type}" data-ctn-layer-field="${field}" value="${escape(value)}" ${attrs}>`;
   return `<details class="ctn-fx-layer" data-ctn-fx-layer="${uid}">
@@ -31,6 +33,16 @@ function layerHTML(layer, index, positionOpts, otherTiles) {
         ${textInput("effect", layer.effect, "text", 'placeholder="jb2a..."')}
         <button type="button" data-ctn-fx-layer-browse title="${escape(label("Browse"))}"><i class="fa-solid fa-magnifying-glass"></i></button>
         <button type="button" data-ctn-fx-layer-preview title="${escape(label("Preview"))}"><i class="fa-solid fa-play"></i></button></div></div>
+      <div class="form-group"><label>${escape(label("PlaybackOrder"))}</label><div class="form-fields">
+        <select data-ctn-layer-field="playbackOrder">${opt(String(timing.playbackOrder), String(timing.playbackOrder), String(timing.playbackOrder))}</select>
+      </div></div>
+      <div class="form-group"><label>${escape(label("StartMode"))}</label><div class="form-fields">
+        <select data-ctn-layer-field="startMode">${[["together","StartTogether"],["after","StartAfter"],["delay","StartDelay"]].map(([id,k])=>opt(id,label(k),timing.startMode)).join("")}</select>
+      </div></div>
+      <div class="form-group" data-ctn-layer-delay ${timing.startMode === "delay" ? "" : "hidden"}><label>${escape(label("DelaySeconds"))}</label><div class="form-fields">
+        ${textInput("delaySeconds", timing.delaySeconds, "number", `min="0" max="${MAX_DELAY_SECONDS}" step="0.1"`)} ${escape(label("SecondsUnit"))}
+      </div></div>
+      <p class="hint ctn-fx-timing-hint" data-ctn-layer-timing-hint hidden></p>
       <div class="form-group"><label>${escape(label("Position"))}</label><div class="form-fields">
         <select data-ctn-layer-field="position">${positionOpts.map(([id,k])=>opt(id,label(k),layer.position)).join("")}</select></div></div>
       <div class="form-group" data-ctn-layer-other><label>${escape(label("OtherTile"))}</label>
@@ -84,6 +96,7 @@ export function fxConfigHTML(tile) {
           <span class="ctn-fx-layer-actions"><button type="button" data-ctn-fx-up title="${escape(label("MoveUp"))}">↑</button>
           <button type="button" data-ctn-fx-down title="${escape(label("MoveDown"))}">↓</button></span></summary>
         <div class="ctn-fx-layer-fields">
+      <p class="hint">${escape(label("PrimaryTiming"))}</p>
       <div class="form-group"><label>${escape(label("Effect"))}</label><div class="form-fields ctn-fx-file">
         ${input("effect", cfg.effect, "text", 'data-ctn-fx-effect placeholder="jb2a..."')}
         <button type="button" data-ctn-fx-browse title="${escape(label("Browse"))}"><i class="fa-solid fa-magnifying-glass"></i></button>
@@ -113,6 +126,7 @@ export function fxConfigHTML(tile) {
         <button type="button" data-ctn-fx-expand-all>${escape(label("ExpandAll"))}</button>
         <button type="button" data-ctn-fx-collapse-all>${escape(label("CollapseAll"))}</button></div>
       <p class="hint">${escape(label("LayersHint"))}</p>
+      <p class="hint" data-ctn-fx-timeline-hint></p>
       <div class="form-group"><label>${escape(label("Event"))}</label><div class="form-fields">
         <select name="${field("event")}">${eventOptions}</select></div></div>
       ${cfg.kind === "transition" ? `<div class="form-group ctn-fx-interaction"><label>${escape(label("InteractionArea"))}</label>
@@ -398,11 +412,47 @@ export function wireFXConfig(container, tile, application) {
       otherTileUuid: value("otherTileUuid"),
       point: { x: Number(value("point.x")) || 0, y: Number(value("point.y")) || 0 },
       width: Number(value("width")) || 3, height: Number(value("height")) || 3,
-      rotation: Number(value("rotation")) || 0
+      rotation: Number(value("rotation")) || 0,
+      playbackOrder: Number(value("playbackOrder")) || 2,
+      startMode: value("startMode"),
+      delaySeconds: value("delaySeconds") === "" ? 1 : Number(value("delaySeconds"))
     };
   };
-  const syncLayers = () => {
+  const refreshTiming = row => {
+    if (row.dataset.ctnFxLayer === "primary") return;
+    const mode = row.querySelector('[data-ctn-layer-field="startMode"]');
+    const after = mode.querySelector('option[value="after"]');
+    const natural = lifetime.value === "natural";
+    // Keep the saved preference while the group lifetime changes. Runtime
+    // uses its explicit delay instead, and the form explains this clearly.
+    after.disabled = !natural && mode.value !== "after";
+    row.querySelector('[data-ctn-layer-delay]').hidden = !(mode.value === "delay" || (mode.value === "after" && !natural));
+    const hint = row.querySelector('[data-ctn-layer-timing-hint]');
+    hint.hidden = !(mode.value === "after" && !natural);
+    hint.textContent = label("AfterNeedsNatural");
+  };
+  // Independent playback ordering: ranks are a permutation, not the visual
+  // DOM order. Moving one rank shifts the intervening ranks. Primary is #1.
+  const normalizePlaybackRows = (moved = null) => {
+    const rows = layerRows().filter(row => row.dataset.ctnFxLayer !== "primary");
+    const rank = row => Number(row.querySelector('[data-ctn-layer-field="playbackOrder"]').value) || 2;
+    const previous = row => Number(row.dataset.ctnPlaybackRank) || rank(row);
+    const ordered = [...rows].sort((a,b) => previous(a)-previous(b));
+    if (moved) {
+      const wanted = Math.max(0, Math.min(ordered.length-1, rank(moved)-2));
+      ordered.splice(ordered.indexOf(moved), 1);
+      ordered.splice(wanted, 0, moved);
+    }
+    ordered.forEach((row, i) => {
+      const select = row.querySelector('[data-ctn-layer-field="playbackOrder"]');
+      const value = String(i+2);
+      select.innerHTML = ordered.map((_, j) => opt(String(j+2), String(j+2), value)).join("");
+      row.dataset.ctnPlaybackRank = value;
+    });
+  };
+  const syncLayers = (moved = null) => {
     if (!layerHost) return;
+    normalizePlaybackRows(moved?.matches?.("[data-ctn-fx-layer]") ? moved : null);
     const rows = layerRows();
     const extras = rows.filter(row => row.dataset.ctnFxLayer !== "primary").map(extractLayer);
     layerJson.value = JSON.stringify(extras);
@@ -411,7 +461,16 @@ export function wireFXConfig(container, tile, application) {
       const name = row.dataset.ctnFxLayer === "primary"
         ? root.querySelector('[data-ctn-fx-value="effect"]')?.value
         : row.querySelector('[data-ctn-layer-field="effect"]')?.value;
-      row.querySelector("[data-ctn-fx-layer-summary]").textContent = `${name || label("Unconfigured")}`;
+      const primary = row.dataset.ctnFxLayer === "primary";
+      const timing = primary ? { playbackOrder: 1, startMode: "together" } : extractLayer(row);
+      const start = primary ? label("StartActivation") : timing.startMode === "after" && lifetime.value !== "natural"
+        ? `${label("StartDelay")} ${timing.delaySeconds}s` : timing.startMode === "after" ? label("StartAfter")
+        : timing.startMode === "delay" ? `${label("StartDelay")} ${timing.delaySeconds}s` : label("StartTogether");
+      const summary = `${name || label("Unconfigured")} · ${label("PlaybackShort")} ${timing.playbackOrder} · ${start}`;
+      const summaryEl = row.querySelector("[data-ctn-fx-layer-summary]");
+      summaryEl.textContent = summary;
+      summaryEl.title = summary;
+      refreshTiming(row);
       row.querySelector(".ctn-fx-layer-title").firstChild.textContent = `${label("Layer")} ${index + 1} · `;
       row.querySelector("[data-ctn-fx-up]").disabled = index === 0;
       row.querySelector("[data-ctn-fx-down]").disabled = index === rows.length - 1;
@@ -442,8 +501,12 @@ export function wireFXConfig(container, tile, application) {
     });
     row.querySelector("[data-ctn-fx-remove]")?.addEventListener("click", () => { row.remove(); syncLayers(); });
     row.querySelectorAll("[data-ctn-layer-field]").forEach(el => {
-      el.addEventListener("input", syncLayers);
-      el.addEventListener("change", () => { refreshLayerPosition(row); syncLayers(); });
+      if (el.dataset.ctnLayerField === "playbackOrder") {
+        el.addEventListener("change", () => syncLayers(row));
+      } else {
+        el.addEventListener("input", () => syncLayers());
+        el.addEventListener("change", () => { refreshLayerPosition(row); syncLayers(); });
+      }
     });
     row.querySelector("[data-ctn-fx-layer-browse]")?.addEventListener("click", () => {
       const el = row.querySelector('[data-ctn-layer-field="effect"]');
@@ -499,7 +562,8 @@ export function wireFXConfig(container, tile, application) {
     const center = fxCenter(tile, base);
     const layer = { id: foundry.utils.randomID(), effect: "", position: "custom",
       point: { x: center.x, y: center.y }, otherTileUuid: "",
-      width: base.width, height: base.height, rotation: base.rotation };
+      width: base.width, height: base.height, rotation: base.rotation,
+      playbackOrder: layerRows().length + 1, startMode: "together", delaySeconds: 1 };
     const holder = document.createElement("div");
     holder.innerHTML = layerHTML(layer, layerRows().length, positionChoices, otherTiles);
     const element = holder.firstElementChild;
@@ -517,12 +581,13 @@ export function wireFXConfig(container, tile, application) {
     root.querySelector("[data-ctn-fx-custom-row]").hidden = position.value !== "custom";
     root.querySelector("[data-ctn-fx-seconds-row]").hidden = lifetime.value !== "seconds";
     root.querySelector("[data-ctn-fx-fadeout-row]").hidden = ending.value !== "fade";
+    root.querySelector("[data-ctn-fx-timeline-hint]").textContent = label(lifetime.value === "seconds" ? "FixedTimelineHint" : "TimelineHint");
   };
   enabled.addEventListener("change", () => {
     refresh(); enabledField.dispatchEvent(new Event("change", { bubbles: true }));
   });
   position.addEventListener("change", refresh);
-  lifetime.addEventListener("change", refresh);
+  lifetime.addEventListener("change", () => { refresh(); syncLayers(); });
   ending.addEventListener("change", refresh);
   root.querySelector("[data-ctn-fx-browse]")?.addEventListener("click", () =>
     openEffectBrowser((value) => updateInput(root, "effect", value), liveConfig(tile, root).effect));

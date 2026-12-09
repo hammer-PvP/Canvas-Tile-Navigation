@@ -11,6 +11,7 @@ import { tileBounds } from "./token-service.mjs";
 import { tokenInsideInteraction } from "./interaction-area.mjs";
 import { effectAreaIsActive, effectAreaSessionId, effectAreaVisualFinished, setEffectAreaActive } from "./effect-area-state.mjs";
 import { hasEffectConsequences } from "./trigger-areas.mjs";
+import { normalizeTiming, playbackPlan, naturalTimelineSafetyMs, runPlaybackPlan } from "./fx-timeline.mjs";
 
 const FLAG = "visualFX";
 const SEQ_FX_EVENT = "ctnVisualFXEvent";
@@ -19,7 +20,10 @@ const INITIAL_OCCUPANCY_GRACE_MS = 1000; // Trigger detection can precede a paus
 const OCCUPANCY_POLL_MS = 300;
 const REMOTE_ACK_TIMEOUT_MS = 3500;
 const ACTIVE = new Map(); // tileUuid -> Map(effectName -> record), GM authority only
-const ENDING = new Set();
+const ENDING = new Map();
+const RUNNING = new Map(); // local/remote playback controllers, including queued layers
+const STOPPING = new Map();
+const REMOTE_CANCELLED = new Map();
 const LAST_EVENTS = new Map();
 let pickerSession = null;
 let occupancyPoll = null;
@@ -90,7 +94,8 @@ export function parseFXLayers(raw) {
       point: { x: n(layer.point?.x, 0, -1000000, 1000000), y: n(layer.point?.y, 0, -1000000, 1000000) },
       otherTileUuid: String(layer.otherTileUuid ?? ""),
       width: n(layer.width, 3, 0.1, 100), height: n(layer.height, 3, 0.1, 100),
-      rotation: n(layer.rotation, 0, -360, 360)
+      rotation: n(layer.rotation, 0, -360, 360),
+      ...normalizeTiming(layer, index)
     };
   }).filter(Boolean);
 }
@@ -106,7 +111,7 @@ export function parseLayerOrder(raw) {
 export function fxPlaybackLayers(cfg) {
   const layers = [{ effect: cfg.effect, position: cfg.position, point: cfg.point,
     otherTileUuid: cfg.otherTileUuid, width: cfg.width, height: cfg.height,
-    rotation: cfg.rotation, id: "primary" }, ...parseFXLayers(cfg.layers)];
+    rotation: cfg.rotation, id: "primary", playbackOrder: 1, startMode: "together", delaySeconds: 0 }, ...parseFXLayers(cfg.layers)];
   const order = parseLayerOrder(cfg.layerOrder);
   const rank = new Map(layers.map((layer, index) => [layer.id, index]));
   return layers.sort((a, b) => {
@@ -185,7 +190,7 @@ function scheduleRemoteTimeout(tile, name) {
   record.timer = setTimeout(() => {
     if (!record.acknowledged) {
       console.warn(`${MODULE_ID} | Remote Visual FX was not acknowledged: ${name}`);
-      forgetRecord(tile, name);
+      void terminate(tile, name, record);
       if (record.governedSessionId) void setEffectAreaActive(tile, false, { expectedSessionId: record.governedSessionId });
     }
   }, REMOTE_ACK_TIMEOUT_MS);
@@ -201,90 +206,150 @@ function lookupToken(uuid) {
   try { return fromUuidSync(uuid); } catch (_error) { return null; }
 }
 
-async function terminate(tile, name, record, immediate = false) {
-  if (ENDING.has(name)) return;
-  ENDING.add(name);
-  try {
-    if (record.timer) clearTimeout(record.timer);
-    // The fadeOut configured on a persistent Sequencer effect plays during
-    // EffectManager.endEffects; no CTN animation or Token scaling is involved.
-    await Promise.all((record.layerNames ?? [name]).map(layerName =>
-      globalThis.Sequencer?.EffectManager?.endEffects?.({ name: layerName, origin: tile.uuid, sceneId: tile.parent.id })
-    ));
-    if (record.runnerId && record.runnerId !== game.user.id) {
-      game.socket.emit(SOCKET_NAME, {
-        type: "ctn-visual-fx-remote-end", senderId: game.user.id,
-        targetUserId: record.runnerId, tileUuid: tile.uuid, name, layerNames: record.layerNames
-      });
-    }
-  } catch (error) {
-    console.warn(`${MODULE_ID} | Could not end Visual FX ${name}`, error);
-  } finally {
-    forgetRecord(tile, name);
-    ENDING.delete(name);
+function terminate(tile, name, record) {
+  if (ENDING.has(name)) return ENDING.get(name);
+  cancelRun(name);
+  if (record.timer) clearTimeout(record.timer);
+  // Tell the remote scheduler to cancel before waiting for networked cleanup.
+  if (record.runnerId && record.runnerId !== game.user.id) {
+    try { game.socket.emit(SOCKET_NAME, {
+      type: "ctn-visual-fx-remote-end", senderId: game.user.id,
+      targetUserId: record.runnerId, tileUuid: tile.uuid, name, layerNames: record.layerNames
+    }); } catch (error) { console.warn(`${MODULE_ID} | Remote FX stop could not be sent`, error); }
   }
+  const ending = Promise.resolve().then(() => Promise.all((record.layerNames ?? [name]).map(layerName => endNamedLayer(tile, layerName))))
+    .finally(() => { forgetRecord(tile, name); ENDING.delete(name); });
+  ENDING.set(name, ending);
+  return ending;
 }
 export async function stopTileFX(tile, { clear = false } = {}) {
-  if (!isAuthority() || !tile) return;
-  const records = ACTIVE.get(tile.uuid) ?? new Map();
-  await Promise.all([...records].map(([name, record]) => terminate(tile, name, record)));
-  // Also catch Sequencer-persisted effects restored after CTN/world reload.
-  try {
-    await globalThis.Sequencer?.EffectManager?.endEffects?.({
-      origin: tile.uuid,
-      name: `ctn-fx-${tile.parent.id}-${tile.id}-*`,
-      sceneId: tile.parent.id
-    });
-  } catch (error) {
-    console.warn(`${MODULE_ID} | Could not clean restored Visual FX`, error);
+  if (!tile) return;
+  // Preview is local and may be used by a secondary GM.
+  for (const [name, run] of RUNNING) {
+    if (run.tileUuid === tile.uuid && run.preview) void endRun(tile, name, run);
   }
-  if (clear) ACTIVE.delete(tile.uuid);
+  if (!isAuthority()) return;
+  if (STOPPING.has(tile.uuid)) return STOPPING.get(tile.uuid);
+  const stop = (async () => {
+    const records = ACTIVE.get(tile.uuid) ?? new Map();
+    await Promise.all([...records].map(([name, record]) => terminate(tile, name, record)));
+    // Also catch Sequencer-persisted effects restored after CTN/world reload.
+    try {
+      await globalThis.Sequencer?.EffectManager?.endEffects?.({
+        origin: tile.uuid, name: `ctn-fx-${tile.parent.id}-${tile.id}-*`, sceneId: tile.parent.id
+      });
+    } catch (error) {
+      console.warn(`${MODULE_ID} | Could not clean restored Visual FX`, error);
+    }
+    if (clear) ACTIVE.delete(tile.uuid);
+  })();
+  STOPPING.set(tile.uuid, stop);
+  try { await stop; } finally { if (STOPPING.get(tile.uuid) === stop) STOPPING.delete(tile.uuid); }
 }
 async function expire(tile, name) {
   const record = ACTIVE.get(tile.uuid)?.get(name);
   if (record) await terminate(tile, name, record);
 }
 
-/** One Sequence groups all layers into a single concurrent visual activation.
- * Only the primary visual layer defines the mechanical Effect Area. */
+function layerEffectName(name, layer) {
+  return layer.id === "primary" ? name : `${name}-layer-${layer.id}`;
+}
+function cancelRun(name) {
+  const run = RUNNING.get(name);
+  if (run) {
+    run.controller.abort();
+    clearTimeout(run.deadlineTimer);
+    RUNNING.delete(name);
+  }
+  return run;
+}
+async function endNamedLayer(tile, name) {
+  try {
+    await globalThis.Sequencer?.EffectManager?.endEffects?.({ name, origin: tile.uuid, sceneId: tile.parent.id });
+  } catch (error) { console.warn(`${MODULE_ID} | Could not end FX layer ${name}`, error); }
+}
+async function endRun(tile, name, run = RUNNING.get(name)) {
+  if (!run) return;
+  if (RUNNING.get(name) === run) cancelRun(name);
+  else run.controller.abort();
+  await Promise.all(run.names.map(layerName => endNamedLayer(tile, layerName)));
+}
+
+/** A cancellable CTN timeline uses Sequencer for each actual layer. Visual
+ * order is independent from launch order. Fixed seconds is the whole group
+ * window, so late layers get only the remaining time, never a new deadline.
+ */
 async function executeSequence(tile, cfg, name, { preview = false } = {}) {
   const available = jb2aPaths();
-  const layers = fxPlaybackLayers(cfg).filter((layer) => layer.effect && available.includes(layer.effect));
-  if (!layers.length) throw new Error("No valid JB2A layer to play");
-  let sequence = new globalThis.Sequence();
-  for (const [index, layer] of layers.entries()) {
-    const center = fxCenter(tile, layer);
-    const layerName = layer.id === "primary" ? name : `${name}-layer-${layer.id}`;
-    let section = sequence.effect()
-      .file(layer.effect)
-      .atLocation(center)
-      .size({ width: layer.width, height: layer.height }, { gridUnits: true })
-      // Sequencer .rotate() uses the opposite signed convention from our
-      // GM-local PixiJS editor; reverse it for visual parity.
-      .rotate(-(layer.rotation ?? 0))
-      .zIndex(index)
-      .name(layerName)
-      .origin(tile.uuid);
-    if (preview) {
-      section = section.locally().duration(2000).fadeOut(250);
-    } else {
-      if (cfg.fadeIn > 0) section = section.fadeIn(Math.round(cfg.fadeIn * 1000));
-      if (cfg.lifetime === FX_LIFETIMES.NATURAL) {
-        if (cfg.endMode === "fade" && cfg.fadeOut > 0) section = section.fadeOut(Math.round(cfg.fadeOut * 1000));
-      } else if (cfg.lifetime === FX_LIFETIMES.SECONDS) {
-        section = section.duration(Math.round(cfg.seconds * 1000));
-        if (cfg.endMode === "fade" && cfg.fadeOut > 0) section = section.fadeOut(Math.round(Math.min(cfg.fadeOut, cfg.seconds) * 1000));
-      } else {
-        section = section.persist().loopOptions({ loops: 0 });
-        if (cfg.endMode === "fade" && cfg.fadeOut > 0) {
-          section = section.fadeOut(Math.round(cfg.fadeOut * 1000))
-            .extraEndDuration(Math.round(cfg.fadeOut * 1000));
-        }
-      }
-    }
-    sequence = section;
+  // Keep the original Z-index even if an optional layer is not installed.
+  const plan = playbackPlan(fxPlaybackLayers(cfg), cfg.lifetime)
+    .filter(layer => layer.effect && available.includes(layer.effect));
+  if (!plan.length || !plan.some(layer => layer.id === 'primary')) throw new Error("No valid primary JB2A effect");
+  if (RUNNING.has(name)) return;
+  if (preview) for (const [otherName, otherRun] of RUNNING) {
+    if (otherRun.preview && otherRun.tileUuid === tile.uuid) void endRun(tile, otherName, otherRun);
   }
-  return sequence.play();
+  const controller = new AbortController();
+  const signal = controller.signal;
+  const run = { controller, tileUuid: tile.uuid, preview, names: plan.map(layer => layerEffectName(name, layer)) };
+  RUNNING.set(name, run);
+  const finite = preview || [FX_LIFETIMES.NATURAL, FX_LIFETIMES.SECONDS].includes(cfg.lifetime);
+  const deadline = !preview && cfg.lifetime === FX_LIFETIMES.SECONDS ? Date.now() + cfg.seconds * 1000 : Infinity;
+  if (Number.isFinite(deadline)) run.deadlineTimer = setTimeout(() => controller.abort(), Math.max(0, deadline - Date.now()));
+  let failure;
+  try {
+    await runPlaybackPlan(plan, { signal, deadline, launch: (layer, remaining) => {
+      if (canvas?.scene?.id !== tile.parent.id) throw new Error("FX runner left the Scene before a scheduled layer started");
+      const layerName = layerEffectName(name, layer);
+      // Guard both before launch and at Sequencer's pre-create hook: loading a
+      // video can yield after Toggle OFF, even when the timer already fired.
+      const canPlay = () => !signal.aborted && canvas?.scene?.id === tile.parent.id;
+      const hook = Hooks.on("preCreateSequencerEffect", data => {
+        if (data?.name === layerName && data?.origin === tile.uuid && !canPlay()) return false;
+      });
+      const launch = async () => {
+        try {
+          let section = new globalThis.Sequence().effect()
+            .file(layer.effect).atLocation(fxCenter(tile, layer))
+            .size({ width: layer.width, height: layer.height }, { gridUnits: true })
+            .rotate(-(layer.rotation ?? 0)).zIndex(layer.zIndex)
+            .name(layerName).origin(tile.uuid).playIf(canPlay);
+          if (preview) section = section.locally().duration(2000).fadeOut(250);
+          else {
+            const duration = cfg.lifetime === FX_LIFETIMES.SECONDS ? Math.max(1, Math.floor(remaining)) : null;
+            if (cfg.fadeIn > 0) section = section.fadeIn(Math.round(Math.min(cfg.fadeIn * 1000, duration ?? Infinity)));
+            if (cfg.lifetime === FX_LIFETIMES.NATURAL) {
+              if (cfg.endMode === "fade" && cfg.fadeOut > 0) section = section.fadeOut(Math.round(cfg.fadeOut * 1000));
+            } else if (cfg.lifetime === FX_LIFETIMES.SECONDS) {
+              section = section.duration(duration);
+              if (cfg.endMode === "fade" && cfg.fadeOut > 0) section = section.fadeOut(Math.round(Math.min(cfg.fadeOut * 1000, duration)));
+            } else {
+              section = section.persist().loopOptions({ loops: 0 });
+              if (cfg.endMode === "fade" && cfg.fadeOut > 0) section = section.fadeOut(Math.round(cfg.fadeOut * 1000)).extraEndDuration(Math.round(cfg.fadeOut * 1000));
+            }
+          }
+          if (finite) section = section.waitUntilFinished();
+          if (canPlay()) await section.play();
+        } catch (error) {
+          if (!signal.aborted) { failure = error; controller.abort(); }
+        } finally {
+          Hooks.off("preCreateSequencerEffect", hook);
+          if (signal.aborted) await endNamedLayer(tile, layerName);
+        }
+      };
+      return launch();
+    }});
+    if (failure) throw failure;
+  } catch (error) {
+    await endRun(tile, name, run);
+    throw error;
+  } finally {
+    if (finite || signal.aborted) {
+      if (signal.aborted && RUNNING.get(name) === run) await Promise.all(run.names.map(layerName => endNamedLayer(tile, layerName)));
+      clearTimeout(run.deadlineTimer);
+      if (RUNNING.get(name) === run) RUNNING.delete(name);
+    }
+  }
 }
 function remoteRunner(sceneId) {
   // If the GM is viewing a different Scene, a player with that Scene loaded
@@ -297,6 +362,7 @@ function remoteRunner(sceneId) {
 export async function playTileFX(tile, { event, tokenUuid = "", preview = false, override = null } = {}) {
   if (!tile || !isSequencerAvailable()) return false;
   if (!preview && !isAuthority()) return false;
+  if (!preview && STOPPING.has(tile.uuid)) await STOPPING.get(tile.uuid);
   const cfg = override ?? fxConfig(tile);
   if (!preview && (!cfg.enabled || cfg.event !== event)) return false;
   const availablePaths = jb2aPaths();
@@ -318,8 +384,9 @@ export async function playTileFX(tile, { event, tokenUuid = "", preview = false,
     layerNames: playableLayers.map(layer => layer.id === "primary" ? name : `${name}-layer-${layer.id}`),
     startedAt: now, graceUntil: now + INITIAL_OCCUPANCY_GRACE_MS,
     acknowledged: false,
+    scheduled: playableLayers.some(layer => layer.startMode !== "together"),
     maxRuntimeMs: cfg.lifetime === FX_LIFETIMES.SECONDS
-      ? cfg.seconds * 1000 + 5000 : cfg.lifetime === FX_LIFETIMES.NATURAL ? 60000 : 0
+      ? cfg.seconds * 1000 + 5000 : cfg.lifetime === FX_LIFETIMES.NATURAL ? naturalTimelineSafetyMs(playableLayers) + 5000 : 0
   });
   try {
     const remote = !preview && canvas?.scene?.id !== tile.parent.id
@@ -338,10 +405,12 @@ export async function playTileFX(tile, { event, tokenUuid = "", preview = false,
       if (governedSessionId) void setEffectAreaActive(tile, false, { expectedSessionId: governedSessionId });
       return false;
     } else {
+      const record = records?.get(name);
       // Do not await the lifetime of a persistent effect. A Sequence's play()
       // promise can stay unresolved until the effect has ended.
       void executeSequence(tile, cfg, name, { preview }).then(() => {
-        if (!preview && [FX_LIFETIMES.NATURAL, FX_LIFETIMES.SECONDS].includes(cfg.lifetime)) {
+        if (!preview && ACTIVE.get(tile.uuid)?.get(name) === record && !ENDING.has(name)
+          && [FX_LIFETIMES.NATURAL, FX_LIFETIMES.SECONDS].includes(cfg.lifetime)) {
           forgetRecord(tile, name);
           if (cfg.lifetime === FX_LIFETIMES.NATURAL && governedSessionId) {
             void effectAreaVisualFinished(tile, governedSessionId);
@@ -349,8 +418,10 @@ export async function playTileFX(tile, { event, tokenUuid = "", preview = false,
         }
       }).catch((error) => {
         console.error(`${MODULE_ID} | Visual FX failed`, error);
-        if (!preview) forgetRecord(tile, name);
-        if (governedSessionId) void setEffectAreaActive(tile, false, { expectedSessionId: governedSessionId });
+        if (!preview && ACTIVE.get(tile.uuid)?.get(name) === record && !ENDING.has(name)) {
+          void terminate(tile, name, record);
+          if (governedSessionId) void setEffectAreaActive(tile, false, { expectedSessionId: governedSessionId });
+        }
       });
     }
     // No token exists for navigation/arrival events. TOKEN lifetime with no
@@ -374,7 +445,14 @@ function checkLifetimeForTile(tile) {
   if (!records?.size) return;
   const now = Date.now();
   for (const [name, record] of records) {
-    if (ENDING.has(name) || now < record.graceUntil || record.governedSessionId) continue;
+    if (ENDING.has(name)) continue;
+    if (record.maxRuntimeMs && (record.runnerId || record.scheduled || record.governedSessionId || record.lifetime === FX_LIFETIMES.SECONDS)
+      && now >= record.startedAt + record.maxRuntimeMs) {
+      void terminate(tile, name, record);
+      if (record.governedSessionId) void setEffectAreaActive(tile, false, { expectedSessionId: record.governedSessionId });
+      continue;
+    }
+    if (now < record.graceUntil || record.governedSessionId) continue;
     if (record.lifetime === FX_LIFETIMES.TOKEN) {
       const token = lookupToken(record.tokenUuid);
       if (!tokenInTile(token, tile)) void expire(tile, name);
@@ -403,7 +481,7 @@ export function fireTileFXEvent(tile, event, token = null) {
   const cfg = fxConfig(tile);
   // A second activation must not treat the normal One Active Effect dedupe
   // as a playback failure and close the first character's still-open portal.
-  if (cfg.repeat === "one" && ACTIVE.get(tile.uuid)?.size) return;
+  if (cfg.repeat === "one" && ACTIVE.get(tile.uuid)?.size && !STOPPING.has(tile.uuid)) return;
   const expectedSessionId = event === 'activation' && cfg.event === event && cfg.enabled
     && effectAreaIsActive(tile) ? effectAreaSessionId(tile) : null;
   void playTileFX(tile, { event, tokenUuid: token?.uuid ?? "" }).then(started => {
@@ -466,13 +544,22 @@ export function registerVisualFXHooks() {
     for (const uuid of [...ACTIVE.keys()]) {
       const tile = resolveTile(uuid);
       if (tile) checkLifetimeForTile(tile);
-      else ACTIVE.delete(uuid);
+      else {
+        for (const name of ACTIVE.get(uuid)?.keys() ?? []) cancelRun(name);
+        ACTIVE.delete(uuid);
+      }
     }
   }, OCCUPANCY_POLL_MS);
   Hooks.on("canvasReady", () => {
     if (canvas?.scene) checkLifetimesForScene(canvas.scene);
   });
-  Hooks.on("canvasTearDown", () => { if (pickerSession) cancelPicker(); });
+  Hooks.on("canvasTearDown", () => {
+    if (pickerSession) cancelPicker();
+    for (const [name, run] of RUNNING) if (run.preview) {
+      const tile = resolveTile(run.tileUuid);
+      if (tile) void endRun(tile, name, run); else cancelRun(name);
+    }
+  });
   Hooks.once("ready", () => {
     game.socket.on(SOCKET_NAME, (message) => {
       if (!message || !message.type?.startsWith("ctn-visual-fx-")) return;
@@ -480,7 +567,7 @@ export function registerVisualFXHooks() {
         if (!isAuthority() || message.targetUserId !== game.user.id) return;
         const tile = resolveTile(message.tileUuid);
         const record = tile && ACTIVE.get(tile.uuid)?.get(message.name);
-        if (!record || record.runnerId !== message.senderId) return;
+        if (!record || record.runnerId !== message.senderId || ENDING.has(message.name)) return;
         if (message.status === "ended") {
           if ([FX_LIFETIMES.NATURAL, FX_LIFETIMES.SECONDS].includes(record.lifetime)) {
             forgetRecord(tile, message.name);
@@ -493,35 +580,42 @@ export function registerVisualFXHooks() {
         record.timer = null;
         record.acknowledged = message.status === "started";
         if (!record.acknowledged) {
-          forgetRecord(tile, message.name);
+          void terminate(tile, message.name, record);
           if (record.governedSessionId) void setEffectAreaActive(tile, false, { expectedSessionId: record.governedSessionId });
         }
         else if (record.maxRuntimeMs > 0) {
           // Completion ACK is preferred; this fallback prevents stale dedupe
           // locks when a remote client closes mid-animation.
-          record.timer = setTimeout(() => forgetRecord(tile, message.name), record.maxRuntimeMs);
+          record.timer = setTimeout(() => {
+            void terminate(tile, message.name, record);
+            if (record.governedSessionId) void setEffectAreaActive(tile, false, { expectedSessionId: record.governedSessionId });
+          }, record.maxRuntimeMs);
         }
         return;
       }
       if (message.targetUserId !== game.user.id || primaryGM()?.id !== message.senderId) return;
       const tile = resolveTile(message.tileUuid);
-      if (!tile || canvas?.scene?.id !== tile.parent?.id || !isSequencerAvailable()) return;
+      if (!tile || !isSequencerAvailable()) return;
       const acknowledge = (status) => game.socket.emit(SOCKET_NAME, {
         type: "ctn-visual-fx-remote-ack", senderId: game.user.id,
         targetUserId: message.senderId, tileUuid: tile.uuid, name: message.name, status
       });
       if (message.type === "ctn-visual-fx-remote-end") {
+        if (typeof message.name !== "string" || !message.name.startsWith(`ctn-fx-${tile.parent.id}-${tile.id}-`)) return;
+        for (const [id, until] of REMOTE_CANCELLED) if (until < Date.now()) REMOTE_CANCELLED.delete(id);
+        REMOTE_CANCELLED.set(message.name, Date.now() + 60000);
+        const run = cancelRun(message.name);
         const names = Array.isArray(message.layerNames) && message.layerNames.length <= 16
           ? message.layerNames.filter((value) => typeof value === "string"
-            && value.startsWith(`ctn-fx-${tile.parent.id}-${tile.id}-`)) : [message.name];
-        for (const layerName of names) {
-          void globalThis.Sequencer.EffectManager.endEffects({
-            name: layerName, origin: tile.uuid, sceneId: tile.parent.id
-          });
-        }
+            && (value === message.name || value.startsWith(`${message.name}-layer-`))) : [message.name];
+        for (const layerName of new Set([...names, ...(run?.names ?? [])])) void endNamedLayer(tile, layerName);
         return;
       }
       if (message.type !== "ctn-visual-fx-remote-play") return;
+      for (const [id, until] of REMOTE_CANCELLED) if (until < Date.now()) REMOTE_CANCELLED.delete(id);
+      if (typeof message.name !== "string" || !message.name.startsWith(`ctn-fx-${tile.parent.id}-${tile.id}-`)
+        || REMOTE_CANCELLED.has(message.name) || RUNNING.has(message.name)) return;
+      if (canvas?.scene?.id !== tile.parent?.id) { acknowledge("failed"); return; }
       const cfg = fxConfig(tile);
       if (!cfg.enabled || !cfg.effect || !jb2aPaths().includes(cfg.effect)) {
         acknowledge("failed"); return;

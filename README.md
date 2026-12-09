@@ -1,78 +1,45 @@
-> **v1.1.16 compatibility:** Foundry **V14** remains the validated baseline. Foundry **V13.351+** is declared as **experimental pending functional QA**, not yet homologated. Test on a copy of the World before production use. Optional Sequencer/JB2A must also be compatible with your installed Foundry version.
->
-> **v1.1.16 FX editor:** drag the round rotation handle to rotate the **visual effect only**; a locally animated preview is displayed in the editor when the installed asset can be resolved. Shift-resize locks the current aspect ratio; Shift-rotate snaps to 15°. The underlying mechanical Effect Area remains axis-aligned and unchanged by rotation.
->
-> **v1.1.16 GM controls:** on double-click Trigger Tiles, the GM may optionally bypass proximity or act without any Token. These permissions do not extend to players. Tokenless activations cannot perform Saves, Damage or Transfer upon a nonexistent Token.
+# Canvas Tile Navigation — GM User Guide
 
-# Canvas Tile Navigation
+Canvas Tile Navigation (CTN) lets a GM prepare Scene navigation, arrivals, passages, traps, hazards, portals and visual storytelling directly on Foundry's Canvas. It uses native Scene, Tile and Token documents; D&D5e receives additional party and typed-damage integration. Sequencer and JB2A are optional.
 
-### Toggle Activation (v1.1.15)
+## 1. Install and configure
 
-Trigger Tiles optionally support **Toggle Activation On / Off** beneath Trigger Activation.
-Each successful activation of the original Tile alternates its activation state.
-The switch can open/close the source Tile's configured remote Effect Area and
-enable/disable its directly linked receivers. It does **not** reverse damage,
-saving throws, transfers or one-shot FX already processed, nor does it
-override a Visual FX duration. A remote Effect Area still obeys the lifetime
-configured for that area.
+1. In Foundry Setup, open **Add-on Modules → Install Module** and install CTN using the published manifest URL: `https://github.com/hammer-PvP/Canvas-Tile-Navigation/releases/latest/download/module.json`. For a manual installation, extract the installable `canvas-tile-navigation.zip` into a `canvas-tile-navigation` folder under Foundry's `Data/modules` directory so that `module.json` is at the module root.
+2. Launch your World and enable **Canvas Tile Navigation** in **Manage Modules**.
+3. Open **Game Settings → Configure Settings → Module Settings** and set your default navigation gesture, icon, permissions, labels and preferred asset folder. These are defaults for new Tiles; configure existing Tiles individually.
+4. For Visual FX, install and enable a compatible version of **Sequencer** and either the free or Patreon JB2A library. CTN does not include any JB2A media. Check that the installed library is available in Sequencer before configuring an effect.
 
-If a Toggle is enabled, the previously configured **After Trigger** setting
-is preserved but not executed; disabling Toggle restores the ordinary Trigger
-behavior. Newly created and legacy Trigger Tiles default to Toggle disabled.
-Reset closes dependent areas and relinks as OFF before rearming.
+**Compatibility:** Foundry V14 is the established baseline. Foundry V13.351+ is declared as experimental and requires functional testing before relying on it in a live World. Use compatible optional dependencies and test on a copy of your World. The navigation core is system-agnostic; D&D5e-specific party membership and native damage depend on the game system. No other automation module is required.
 
+## 2. Choose the right Tile
 
-**Canvas Tile Navigation (CTN)** is a Foundry VTT V14 module for building visual Scene-to-Scene navigation directly on the Canvas.
+| Tile type | Use it for |
+| --- | --- |
+| Navigation Link | GM-directed travel between Scenes, optionally individual player navigation. Drag a Scene onto the map. |
+| One-Way Arrival | A landing/insertion location without a clickable return route. |
+| Transition Tile | Individual player travel between two paired endpoints (within or between Scenes). |
+| Trigger Tile | Pressure plates, levers, traps, hazards, individual transfers and optional remote effect areas. |
 
-Its core idea is simple:
+All CTN Tiles use the native Tile Configuration window with a contextual **Canvas Tile Navigation** tab. Normal Foundry Tiles are not modified. Select the Tiles controls when placing or editing a CTN Tile. Use the image/appearance controls for the Tile graphic; the Visual FX editor controls a separate animated presentation.
 
-> **Preparation first, navigation instantly during play.**
+## Table of contents
 
-Drag Scenes onto maps, turn Tiles into navigation links and arrival areas, inspect route health, and optionally use lightweight Trigger Tiles for traps, hazards, falls, portals, and other spatial interactions.
+- [Navigation links and arrivals](#core-concepts)
+- [GM and player travel](#gm-navigation)
+- [Transition Tiles](#transition-tiles)
+- [D&D5e party integration](#dd5e-party-integration)
+- [Route Manager](#route-manager)
+- [Trigger Tiles](#trigger-tiles)
+- [Saving Throw and Damage](#saving-throw-state)
+- [Trigger areas, linked mechanisms and Toggle](#trigger-area-and-effect-area)
+- [Visual FX and JB2A](#visual-fx-sequencer--jb2a)
+- [Multiple FX and playback order](#multiple-fx-and-playback-order)
+- [GM recipes](#gm-recipes)
+- [Troubleshooting](#troubleshooting)
 
-CTN keeps a system-agnostic core whenever Foundry already provides everything required. When D&D5e is available, CTN uses targeted system adapters for features where the game system can do a better job, such as Group Actor party membership and native typed damage application.
+## Core Concepts
 
----
-
-## Features
-
-- Drag a Scene from the Scene Directory onto the Canvas to create a Navigation Tile.
-- Scene thumbnail or built-in navigation icon display.
-- Configurable navigation gesture.
-- Paired A ↔ B routes and one-way navigation.
-- One-Way Arrival points and reusable Arrival Areas.
-- GM route diagnostics through **Check Routes**.
-- Destination labels: Off, Hover, or Always.
-- GM collective navigation and GM-only preview.
-- Player self-navigation with proximity checks when allowed.
-- Transition Tiles for explicit 1 ↔ 1 player-controlled passages.
-- D&D5e Group Actor-aware party travel.
-- Safe Token transfer with existing destination Token reuse.
-- Trigger Tiles for saves, damage, reveal, movement pause, persistent hazards, and Scene transitions.
-- D&D5e native typed damage application.
-- Optional interactive Visual FX footprint for Trigger and Transition Tiles (the visual animation does not define or duplicate mechanics).
-- Visual FX lifetime-driven remote Trigger Effect Areas (v1.1.14): portal mechanics and visuals close together; the triggering Tile can rearm separately.
-- Optional same-Scene Linked Activation: a source Trigger enables a dormant Trigger or Transition Tile; GM can deactivate it manually.
-- Generic CTN damage controls for systems without a dedicated adapter.
-- Designed to coexist with automation modules rather than replace a full automation engine.
-
----
-
-## Installation
-
-Install the module using the Foundry VTT module manifest or the release ZIP.
-
-After enabling **Canvas Tile Navigation** in a World, configure global defaults under **Game Settings → Configure Settings → Module Settings**.
-
-CTN is developed for **Foundry VTT V14**.
-
-The navigation and Trigger core does not require D&D5e. Enhanced D&D5e integration is used automatically when the active game system is D&D5e.
-
----
-
-# Core Concepts
-
-## Navigation Links
+### Navigation Links
 
 A Navigation Link is a native Foundry Tile carrying CTN navigation data.
 
@@ -86,7 +53,7 @@ The normal creation workflow is:
 
 Existing Tiles keep the values copied into them when they were created. Changing global defaults does not silently rewrite existing navigation Tiles.
 
-### Shift drop bypass
+#### Shift drop bypass
 
 CTN normally owns Scene drops used to create Navigation Tiles.
 
@@ -94,7 +61,7 @@ To bypass CTN, start the drag normally and hold **Shift before releasing the dro
 
 ---
 
-## Display Modes
+### Display Modes
 
 Navigation Tiles can use:
 
@@ -114,7 +81,7 @@ Icon tint can be configured globally and then adjusted using normal Tile appeara
 
 ---
 
-## Navigation Gestures
+### Navigation Gestures
 
 The global navigation gesture can be configured as:
 
@@ -128,9 +95,9 @@ The default is double left click.
 
 ---
 
-# Routes and Arrivals
+## Routes and Arrivals
 
-## Paired Routes
+### Paired Routes
 
 CTN can represent a normal reciprocal route:
 
@@ -138,13 +105,13 @@ CTN can represent a normal reciprocal route:
 Scene A  ↔  Scene B
 ```
 
-When two links form an unambiguous pair, CTN can associate them as the departure and arrival locations for that route.
+When two links form an unambiguous pair, CTN can associate them as the departure and arrival locations for that route. To build a return path, create a Navigation Link from Scene A to Scene B, then another from Scene B to Scene A. Inspect both in **Check Routes**; if a pair is ambiguous, select the intended return link and link the pair explicitly.
 
 Route names and labels follow the current destination Scene name dynamically unless a custom label is configured.
 
 ---
 
-## One-Way Arrivals
+### One-Way Arrivals
 
 A **One-Way Arrival** is an insertion location rather than a clickable navigation link.
 
@@ -156,11 +123,13 @@ Typical uses include:
 - a trap destination;
 - a Scene entry that should not automatically create a return route.
 
+To create an Arrival: open the destination Scene, select the Tiles controls, choose **Create One-Way Arrival Point**, and click the intended landing location. Resize the Tile to the usable landing footprint and give it a recognizable label in the CTN tab. Back on the source Navigation Tile, select **One-Way Route** and the new Arrival, or choose it through **Check Routes**. For a Trigger, select the Arrival in its Scene Transition section instead. Save the Tile configuration before testing.
+
 One Arrival may receive multiple incoming CTN sources. For example, the same Arrival can be used by both a Navigation Link and a Trigger Tile.
 
 ---
 
-## Arrival Areas
+### Arrival Areas
 
 The physical footprint of an Arrival Tile is the authority for Token placement.
 
@@ -174,9 +143,9 @@ CTN does not perform Wall pathfinding for Arrival placement.
 
 ---
 
-# GM Navigation
+## GM Navigation
 
-## Commit
+### Commit
 
 The GM's normal configured navigation gesture performs a collective commit.
 
@@ -194,7 +163,7 @@ The transition lifecycle is intentionally coordinated with Foundry's Scene loadi
 
 ---
 
-## Preview
+### Preview
 
 **Shift + the configured navigation gesture** is GM preview.
 
@@ -207,7 +176,7 @@ Preview:
 
 ---
 
-# Player Navigation
+## Player Navigation
 
 When a Navigation Tile is available to players, a player navigation action is individual.
 
@@ -217,9 +186,11 @@ Player interaction requires the player's relevant position to be on or adjacent 
 
 ---
 
-# Transition Tiles
+## Transition Tiles
 
 Transition Tiles are explicit, player-facing passages between two points. They are separate from Navigation Links, One-Way Arrivals, and Trigger Tiles.
+
+To create a passage, place a **Create Transition Tile** endpoint using the Tiles controls on each side of the passage. Give both endpoints distinctive names, save, then open one endpoint and select the other under **Connect To**. Choose its activation mode and make click-based endpoints visible to players. Save the configuration and test travel in both directions.
 
 Two Transition Tiles form one exclusive reciprocal pair:
 
@@ -247,11 +218,11 @@ Transition visibility is manual. CTN does not apply Trigger states, automatic re
 
 ---
 
-# D&D5e Party Integration
+## D&D5e Party Integration
 
 CTN uses a D&D5e-specific party provider when D&D5e is the active game system.
 
-## Group Actor Authority
+### Group Actor Authority
 
 When an applicable D&D5e Group Actor exists, **Group membership is the authority for collective GM travel**.
 
@@ -259,7 +230,7 @@ When an applicable D&D5e Group Actor exists, **Group membership is the authority
 
 This means a GM-only test world still transfers Group members even when no player Users exist.
 
-### Group discovery
+#### Group discovery
 
 CTN prefers:
 
@@ -269,13 +240,13 @@ CTN prefers:
 
 If more than one Group is plausible and CTN cannot resolve the party safely, it warns the GM instead of silently guessing.
 
-### No Group fallback
+#### No Group fallback
 
 If no applicable Group exists, CTN treats D&D5e `character` Actors with Tokens in the source Scene as the travelling party.
 
 NPCs and monsters are not pulled into that fallback roster.
 
-### Existing destination Tokens
+#### Existing destination Tokens
 
 For each travelling Actor:
 
@@ -284,7 +255,7 @@ For each travelling Actor:
 
 This avoids unnecessary duplicates when a character is already present in the destination.
 
-### Group Token destinations
+#### Group Token destinations
 
 If the destination Scene intentionally represents the party with a relevant Group Token, CTN uses that representation instead of materializing all individual character Tokens.
 
@@ -292,11 +263,11 @@ CTN does not automatically create or delete Group Tokens.
 
 ---
 
-# Route Manager
+## Route Manager
 
 Open **Check Routes** from the Tiles controls or the module settings menu.
 
-The Route Manager identifies navigation structure such as:
+Use **Locate** to find a Tile and **Configure** to edit it. For an unresolved link choose the intended return link or one-way Arrival. The Route Manager identifies navigation structure such as:
 
 - Linked routes
 - One-Way routes
@@ -310,16 +281,16 @@ An Arrival can display multiple **Incoming Sources**, including Navigation Links
 
 ---
 
-# Trigger Tiles
+## Trigger Tiles
 
 Trigger Tiles are CTN's lightweight spatial interaction layer.
 
 They are intentionally narrower than a generic automation engine.
 
-The intended scope is:
+The basic workflow is:
 
 ```text
-enter area
+enter the area or double-click the visible mechanism
 → optional movement pause
 → optional saving throw
 → optional damage
@@ -331,17 +302,19 @@ CTN does not aim to become a general action-chain, macro, lighting, sound, NPC s
 
 ---
 
-## Creating a Trigger Tile
+### Creating a Trigger Tile
 
-Use **Create Trigger Tile** from the Tiles controls, then click the Canvas to place it.
+Use **Create Trigger Tile** from the Tiles controls, then click the Canvas to place it. Press Esc to cancel placement.
 
 The Trigger is a normal Foundry Tile. Use native Tile appearance controls to choose its image, size, opacity, tint, and placement.
 
-A Trigger can begin hidden from players and later reveal according to its configuration.
+A Trigger can begin hidden from players and later reveal according to its configuration. Double-click the Tile with the Tiles controls active to open its normal configuration; use the **Canvas Tile Navigation** tab. Set **Activation Mode** to **On Token Enter** for a pressure plate or **Double-click Tile** for a visible lever. Player click activation needs an assigned Token in range. Use **Initial Visibility** to choose whether the Tile begins hidden or visible. Save changes before testing.
+
+Use the checkboxes for optional features. A disabled section neither applies its consequence nor needs configuration. Its saved choices are retained for later use.
 
 ---
 
-## Trigger State
+### Trigger State
 
 CTN currently uses these persistent Trigger states:
 
@@ -355,7 +328,7 @@ State is stored on the Tile and survives normal reloads.
 
 ---
 
-## Movement Pause
+### Movement Pause
 
 A Trigger can allow movement to continue or pause the Token when the area is entered.
 
@@ -371,20 +344,15 @@ Trigger state and Token movement lock are deliberately separate concerns.
 
 ---
 
-# Saving Throw State
+## Saving Throw State
 
 Saving Throw is a stateful Trigger capability.
 
-Each Trigger has:
-
-- **Initial Save State:** `ON` or `OFF`
-- **Current Save State:** `ON` or `OFF`
-- Ability
-- DC
+Enable **Saving Throw** to expose **Ability** and **DC**. The checkbox configures the initial Save state. **Current Save State** reports the operational state of the Trigger. Disable Saving Throw if the mechanism needs no save. A re-arm restores the initial state.
 
 The configured initial state describes how the Trigger starts or re-arms. The current state can be changed by Trigger behavior.
 
-When Save is `ON` in D&D5e, the GM-only Trigger card provides:
+When Save is `ON` and the game system supports the configured save, the GM-only Trigger card provides:
 
 - **PASS**
 - **NOT PASS**
@@ -395,9 +363,9 @@ When Save is `OFF`, PASS and NOT PASS are skipped and the Trigger proceeds direc
 
 ---
 
-# Damage
+## Damage
 
-A Trigger can contain multiple damage components, for example:
+Check **Enable Damage**, add one or more components using the damage controls, and enter a dice formula and damage type for each, for example:
 
 ```text
 2d6 Piercing
@@ -406,7 +374,7 @@ A Trigger can contain multiple damage components, for example:
 
 Damage conditions include:
 
-- Always
+- Regardless of Save result
 - On Failed Save
 - On Successful Save
 - Full on Failure / Half on Success
@@ -415,7 +383,7 @@ When Save is currently `OFF`, save-dependent damage conditions collapse into dir
 
 ---
 
-## D&D5e Native Damage
+### D&D5e Native Damage
 
 When D&D5e is active, CTN uses the D&D5e Actor damage pipeline rather than reproducing D&D damage rules itself.
 
@@ -437,7 +405,7 @@ In D&D5e, eligible damage is **never rolled merely because a Trigger result was 
 
 ---
 
-## Generic Damage Fallback
+### Generic Damage Fallback
 
 When no dedicated game-system adapter is available, CTN keeps its generic damage controls.
 
@@ -451,9 +419,9 @@ Game-system-specific concepts such as resistance and immunity are not reimplemen
 
 ---
 
-# Persistent Hazards
+## Persistent Hazards
 
-A Trigger can be configured to **Become Persistent Damage Area**.
+A Trigger can be configured to **Next entries: persistent damage hazard** under **After Trigger**. Enable Damage and configure at least one valid damage component first.
 
 A common trap workflow is:
 
@@ -480,17 +448,16 @@ No repeated saving throw is required when Current Save State is OFF.
 
 Under the Damage section, **Persistent Hazard Save State** controls whether activating the persistent hazard automatically turns Save OFF or preserves its current state.
 
-This state transition is intentionally explicit rather than hard-coded to the `ACTIVE_HAZARD` state, leaving room for future Trigger interactions to turn capabilities on or off.
+Choose the hazard Save policy that fits your encounter: disable the Save after the first activation or keep it enabled.
 
 ---
 
-# Reveal Behavior
+## Reveal Behavior
 
 Tile visibility is controlled by **Reveal Tile**, independently from movement release and post-trigger state.
 
-Available reveal conditions include:
+Check **Enable Tile Reveal** to choose when the Tile appears. Leave it unchecked to disable reveal. Available conditions include:
 
-- Never
 - On Trigger
 - On Failed Save
 - On Successful Save
@@ -509,7 +476,7 @@ Result: PASS
 
 ---
 
-# Re-arm When Empty
+## Re-arm When Empty
 
 A Trigger configured to re-arm when empty checks actual Scene Token occupancy.
 
@@ -523,9 +490,14 @@ Re-arming is driven by occupancy, not by the Release Token button.
 
 ---
 
-# Trigger Scene Transitions
+## Trigger Scene Transitions
 
-A Trigger can move the triggering Actor to another Scene and Arrival.
+Check **Enable Scene Transition**, select the **Destination Scene** and an Arrival point (use the search fields when the World contains many Scenes). Choose **Transfer Mode**:
+
+- **GM Confirmation (Move Token)**: the GM uses the Move Token action on the resolution card.
+- **Automatic — Move Token**: transfers an eligible Token without a separate Move Token click; if a save determines eligibility, resolve it first.
+
+Use **On Effect Area** if the transfer should happen at the positioned FX rectangle rather than the original Trigger. A Trigger can move the eligible Actor to another Scene and Arrival.
 
 Trigger transitions are individual. A character falling through a pit does not automatically transfer the entire party.
 
@@ -540,12 +512,12 @@ hidden pit in Scene A
 → spikes create a new, independent Trigger occurrence
 ```
 
-CTN suppresses Trigger evaluation during its own materialization step and explicitly evaluates the final position afterward to avoid accidental mid-create firing.
+CTN evaluates the final Arrival position rather than firing a Trigger partway through transfer.
 
 ---
 
 
-# Global Settings
+## Global Settings
 
 CTN currently exposes world defaults for:
 
@@ -565,7 +537,7 @@ Creation defaults are copied into new Tiles. Existing Tiles remain individually 
 
 ---
 
-# CTN Tile Configuration Tab
+## CTN Tile Configuration Tab
 
 Tiles created by CTN expose a dedicated **Canvas Tile Navigation** tab in Foundry's native Tile Configuration window. The tab is contextual: Navigation Links, One-Way Arrivals, Trigger Tiles, and Transition Tiles each show only the CTN controls relevant to that Tile type. Normal non-CTN Tiles do not receive this tab.
 
@@ -573,73 +545,146 @@ Trigger and Transition Tiles also expose their native Tile image in this tab, wi
 
 ---
 
-# Compatibility and Coexistence
+## Trigger Area and Effect Area
 
-CTN is designed around native Foundry Scene, Tile, Token, Canvas, User, Hook, and Socket behavior.
+A Trigger has an original Tile footprint where the mechanism is activated. Its optional Effect Area uses the **primary Visual FX rectangle** positioned by the GM. These are different responsibilities, even if the rectangles overlap.
 
-It does not require Monk's Active Tile Triggers and does not attempt to reproduce MATT's general automation model.
+1. Configure the original Trigger as a pressure plate (**On Token Enter**) or visible lever (**Double-click Tile**).
+2. Configure its primary Visual FX, including its destination position and size.
+3. Enable the desired consequences. Independently check **On Effect Area** inside Saving Throw, Damage or Scene Transition to assign that consequence to the remote rectangle. Leave the checkbox clear to apply it in the original Tile area.
+4. Save and activate the original Trigger. The Effect Area opens and accepts subsequent entries while active. Save/damage/transfer on the Effect Area are resolved for the Token entering that area, not for the character who opened it.
 
-The Scene-drop Shift bypass exists specifically so CTN can coexist with other modules and normal Foundry workflows.
+A Save-dependent consequence only uses a Save configured in its own area. The primary FX's dimensions and center define the Effect Area; extra visual layers never create additional hitboxes. Rotation changes the image only, not the axis-aligned mechanical rectangle. A Transition Tile can instead choose **Use Visual FX Area instead of Tile Area**; this replaces the interaction footprint for that Transition only.
 
----
+**Effect Area State** shows whether a Trigger's area is active. The GM can use **Open Area / Close Area** and Reset. When Visual FX is enabled with an installed effect set to **On Activation**, the configured lifetime governs the area: fixed duration closes on its deadline; natural duration closes when the composition finishes; token/area conditions close according to occupancy; Persistent stays open until explicitly closed. See the lifetime table below. Re-arming the original plate does not by itself close an independently open Effect Area. A portal that closes no longer accepts new transfers; a stale chat card cannot reopen an expired session.
 
-# Design Boundaries
+When the visual opening is required but cannot start (for example, no compatible viewer is present or its effect is missing), the module attempts to close the visually governed area rather than leave an invisible portal.
 
-CTN deliberately focuses on spatial navigation and lightweight spatial triggers.
+## Linked Activation
 
-It is not intended to become:
+Use Linked Activation when **another Trigger controls this Tile**, not just when a single Trigger's FX is displaced.
 
-- a generic scripting engine;
-- an arbitrary action graph system;
-- a combat automation suite;
-- a journal automation layer;
-- a lighting or sound sequencer;
-- an NPC spawning framework.
+1. Create a source Trigger, for example a lever.
+2. Create a separate target Trigger or Transition Tile in the same Scene and configure its own behavior.
+3. In the target's CTN configuration, enable **Activate this Tile from another Trigger** and choose the source Trigger. Save. The target is dormant until activated.
+4. If the target should display an FX as it is enabled, choose **On Linked Activation**. Select Persistent for a visual that stays open until deactivated.
+5. Activate the source during play. The target now responds to its own configured interactions. The GM can also use **Activate Now / Deactivate Now** on the target. A source Toggle can enable and disable linked receivers.
 
-When a game system already has a better rules implementation, CTN should prefer using that implementation through a small adapter instead of duplicating it.
+The linked target's state is separate from the visibility of its Tile. Linked Activation is optional; a single pressure plate can open its own displaced Effect Area without a second Tile.
 
----
+## Toggle Activation and GM control
 
-# File Structure
+Under Trigger Activation, enable **Toggle Activation On / Off** to make the mechanism alternate on every distinct valid activation. The first action turns it on, the second off, the third on again. A plate alternates on separate entries; a lever alternates on double-click. OFF closes dependent areas, stops associated active FX (including FX-only mechanisms), and disables linked receivers. Completed damage, saves or transfers are not undone. A finite effect can finish naturally before the switch is turned off; the Toggle state and FX lifetime are separate. Use Persistent for an effect that should remain visible while the switch is on.
 
-The installable module keeps product documentation at the root:
+While Toggle is enabled, the stored After Trigger preference is not executed. Disabling Toggle restores normal post-trigger behavior. Reset switches the mechanism off and rearms it.
 
-```text
-canvas-tile-navigation/
-├─ module.json
-├─ README.md
-├─ CHANGELOG.md
-├─ scripts/
-├─ styles/
-├─ lang/
-└─ assets/
-```
+For direct GM control, set **Double-click Tile** and optionally enable:
 
-Release QA files and internal development checklists are not part of the installable module.
+- **Allow GM activation without a Token** — use the mechanism without selecting or providing a Token, including an empty Scene.
+- **GM ignores Token distance** — activate with a selected Token even if it is distant.
 
+A tokenless activation cannot apply Save, Damage or Transfer to a nonexistent actor. Player proximity and permission rules are unchanged. JB2A lighting-like effects are visual storytelling, not Foundry light sources.
 
-## Visual FX (Sequencer + JB2A, optional)
+## Visual FX (Sequencer + JB2A)
 
-CTN can use **Sequencer** and an installed **JB2A** library to display an effect at a configured CTN event. The module distributes no JB2A media; it reads available `jb2a.*` keys from the local Sequencer Database.
+### Select an animation
 
-On a CTN Tile, open its **Canvas Tile Navigation** configuration tab and check **Enable Visual FX**. All FX controls remain collapsed when the checkbox is unchecked. Search the installed JB2A effects using the browser, with a looping animated preview beside the results. Select an entry, compare other entries, and click **Use Selected Effect** to fill the Tile field; cancelling leaves it unchanged. The browser preview uses GM-only HTML media, not a Sequencer Scene effect. You can also enter a registered database key directly, and use **Preview Locally** to test the actual effect on your own Scene canvas without broadcasting to players.
+1. Open a CTN Tile's configuration and its **Canvas Tile Navigation** tab. Check **Enable Visual FX**.
+2. Open the JB2A browser beside the primary effect field (magnifying glass). It searches the installed `jb2a.*` Database keys. You may also enter a valid registered path directly.
+3. Use **Category, Color, Shape, Variation and Distance** with the search box. All filters default to **All**. Classifications are derived from available Database paths; some assets lack recognizable attributes. Reset filters to All to include them.
+4. Browse 100 results per page with first/previous/next/last controls or enter a page number. Select an entry to see an animated preview, then **Use Selected Effect**. Closing the browser without confirming preserves the previous choice.
+5. **Preview Locally** samples the selected effect on the GM's Canvas. Browser and editor previews are local; they do not trigger damage, transfer, activation or production FX for players.
 
-The FX is centered on the source Tile by default, but can be moved to another Tile's center or to a custom Scene coordinate. **Edit Position / Size on Canvas** opens a temporary editing session: drag inside the blue outline to move, drag any of its four corners to independently resize width and height, then click **Apply** (or press Enter). **Cancel** or Esc discards the edit. You can move and resize multiple times before applying. Save the Tile Configuration afterward. FX width and height are measured in grid units and do **not** change the trigger/transition hitbox.
+### Position, size and rotate
 
-The editor exposes the events appropriate to each CTN type: Trigger (Activation, PASS, NOT PASS, Persistent Hazard), Transition (Before Transition, After Arrival on the target Transition), Navigation (activation), and One-Way Arrival (arrival). Triggers and damage remain GM-adjudicated as before.
+Choose the center of the Tile, another Tile in the Scene, or a custom Scene location. Width and height use grid units. Expand the layer and open **Edit Position / Size on Canvas**. The configuration window minimizes and the editor shows its rectangle and a local animated preview when the asset can be resolved.
 
-Duration options are natural media duration, fixed seconds, while the activating Token is inside the originating Tile, while any Token occupies that area, and persistent until Reset/state change. Fade in and fade out are configurable. A persistent effect may be set to one active instance per Tile or independent instances per activation. Disabled or absent Sequencer leaves all CTN mechanical behavior intact. Configuration is saved independently and preserved if FX is unchecked.
+- Drag inside the rectangle to move; drag a corner to resize freely.
+- Hold **Shift** while resizing to preserve the current aspect ratio.
+- Drag the round handle to rotate; hold **Shift** to snap to 15-degree increments.
+- Click **Apply** (or Enter) to keep the edits, or **Cancel** (or Esc) to discard. Save the Tile configuration afterward.
 
-For condition-based durations, occupancy is based on the **source CTN Tile**, never on the independent graphic size or location. When the GM is on a different Scene, CTN asks a connected viewer of the target Scene to originate the effect and requires acknowledgment. Missing acknowledgments are cleaned up rather than blocking future activations.
+The visual angle and extra layers do not rotate or enlarge the original Tile or independently create new mechanical regions. The primary rectangle is the reference only when a consequence explicitly uses Effect Area.
 
-### Trigger activation and optional Visual FX interaction area (v1.1.13d)
+### Event and lifetime
 
-Trigger Tiles now distinguish the **original Tile as the activation mechanism** from the optional rectangle positioned using **Visual FX → Edit Position & Size**. Choose **On Effect Area** independently in Saving Throw, Damage and Scene Transition. Unchecked means the consequence occurs on the original Tile. When at least one consequence uses the FX rectangle, the initial Trigger activation opens that area; it stays mechanically active until the GM closes it or resets the Trigger, regardless of animation lifetime or Trigger rearm.
+The event choices depend on the Tile type: Trigger (Activation, PASS, NOT PASS, Hazard, Linked Activation), Transition (Before Transition, After Arrival, Linked Activation), Navigation (Activation) and Arrival (Arrival). Choose an event your configuration can actually produce. For example PASS requires a resolved Save.
 
-Select **On Token Enter** or **Double-click Tile** to activate the original Trigger. Player double-click requires a visible Tile and an assigned Token near the mechanism. **Transfer Mode → Automatic** moves the eligible Token using the existing scene and arrival transfer flow; **GM Confirmation** keeps the chat action. The Save for an effect-area consequence belongs to the Token entering the area; a Save set on the original Tile is independent. Save-based damage/transition conditions apply only where the Save is configured.
+| Duration / Lifetime | Behavior |
+| --- | --- |
+| Natural Animation Duration | Plays each layer once. The composition finishes when all scheduled layers finish. A visually governed Trigger Effect Area closes on completion; a safety deadline protects against lost completion messages. |
+| Fixed Duration | Whole composition uses the configured seconds from activation. Delayed layers use the remaining window and never start at or after its end. |
+| While Activating Token Is Inside | Maintains the effect while the activating Token remains inside the source interaction area. For a remote Trigger portal, this means the original Trigger footprint. |
+| While Area Is Occupied | Maintains the effect while the relevant area has occupants. For an ordinary FX, this is the source interaction area. A remote Trigger Effect Area waits for its first visitor, then closes when the last visitor leaves. |
+| Persistent — Until Reset / State Change | Remains active until a compatible state change, explicit stop, or Reset. |
 
-**Linked Activation** remains an optional advanced capability for enabling a separate Trigger or Transition Tile from another same-scene Trigger; it is **not** required for a Trigger to open its own remote FX area. Existing Transition Tiles still use their own interaction-area setting. This release does not add multi-stage Intro/Loop/Outro effects, adjust FX playback re-entry timing, or modify damage automation.
+For an open portal, use Fixed Duration, Persistent or a suitable occupancy mode. A natural timeline with gaps between layers can leave part of its lifetime without a visible animation, so use overlapping layers or a continuously visible primary effect for portals that should remain visibly open throughout. Set Fade In and Ending (Instant / Fade) with a Fade Out duration. **Overlapping Activations** chooses one active composition per Tile or independent compositions per activation. **Stop Active FX** ends the Tile's active composition and closes an active dependent Effect Area. A player viewing a Scene may originate production playback when the primary GM is on another Scene; a compatible client must remain available to start delayed layers.
 
-### Visual FX stack (v1.1.17 QA)
+## Multiple FX and playback order
 
-A Tile may now play multiple JB2A effects as a single visual activation. The original FX remains the primary effect and defines any existing CTN mechanical Effect Area. Additional collapsed/expandable visual layers inherit the event and lifetime of the primary effect; each has an independently editable position, size and rotation and a stack position chosen with the up/down arrows. To open the Canvas editor, expand the chosen layer and use its Edit Position / Size button. A new layer begins stacked at the primary effect's current position. Only installed JB2A Database entries are played. Max: 16 layers per Tile. The feature does not implement Intro/Loop/Outro or separate timelines yet.
+Use **Add Layer** inside Visual FX to compose up to 16 animations. Each layer is collapsible and includes its own JB2A browser, preview, position, size and rotation. A new layer starts at the primary effect's current position. Move it elsewhere if desired. **Expand All / Collapse All** only change the editor display; settings are retained. The primary effect remains the mechanical reference regardless of visual or temporal order.
+
+Two independent controls determine the composition:
+
+- **Visual stack:** the up/down arrows reorder the Z-index. Effects later in the list are drawn above earlier layers when Sequencer uses the same render plane.
+- **Playback Order:** the primary effect is always #1 and starts at activation. In every additional layer, select a position #2 or later; moving a rank shifts other ranks without changing their visual stack order. The collapsed header reports the playback rank and start mode.
+
+| Start | Meaning |
+| --- | --- |
+| Together with previous (default) | Launches alongside the previous layer in playback order. All Together reproduces an ordinary simultaneous stack. |
+| After Previous | Waits for the previous layer's natural playback to complete, then launches. Available with Natural Animation Duration. |
+| After Delay | Waits the configured seconds from the previous layer's launch, not from its end. Useful for persistent, looping or fixed-duration compositions. |
+
+A saved After Previous choice is preserved if you change to a non-natural group lifetime, but the editor explains that the layer uses its explicit delay instead. Returning to Natural restores the original After Previous preference. Delay ranges from 0 to 3600 seconds. Actual rendering may be affected by media loading, especially across networked clients; Together is a common launch, not guaranteed frame-locked video.
+
+The group shares its event, lifetime, fade and overlap policy. With Fixed Duration, a layer scheduled later than the end does not launch. Closing or resetting the mechanism, using Toggle OFF or Stop Active FX cancels scheduled layers and ends active layers in that occurrence. **Preview Stack** gives a local two-second sample of each layer in the configured order with the configured delays; After Previous waits for the preceding sample rather than the full media duration. Use actual activation to test exact timing. The main Tile and other Tiles' effects are not affected by a preview.
+
+### Example: stacked and delayed animation
+
+1. Set the primary portal animation, choose **Persistent**, and position it on the portal area.
+2. Add a particles layer. Leave its playback order at #2 and **Together with previous**. Give it its own size.
+3. Add a burst layer at #3 and choose **After Delay**, 3 seconds. It will launch three seconds after the particles start. The whole group uses the configured Persistent policy, so the burst layer also persists until the group is closed; use a natural group for one-shot sequences.
+4. Move the visual stack arrows to put the particles above the portal, without changing playback ranks. Preview and save. Test Toggle OFF before the third layer starts; the pending burst must not appear later.
+
+For a one-shot explosion followed by smoke and then runes, select **Natural Animation Duration** and configure each extra layer as **After Previous**. Any installed JB2A asset may be selected.
+
+## GM recipes
+
+### Remote one-way portal opened by a plate
+
+1. In the destination Scene create and name a **One-Way Arrival Point**, sizing it for safe arrival.
+2. In the source Scene create a Trigger Tile at the plate. Choose On Token Enter; keep it hidden if desired. Disable Save, Damage and Pause if unnecessary.
+3. Enable Visual FX, choose the portal animation, set **On Activation**, move and resize the primary rectangle to the portal location. Choose **Fixed Duration** (for example 30 seconds) or **Persistent**.
+4. Enable Scene Transition, check **On Effect Area**, choose the destination Scene and Arrival, select Automatic or GM Confirmation. Choose a suitable After Trigger policy (for example Re-arm when the area is empty). Save.
+5. Walk a character onto the plate. Confirm the portal opens without moving that character immediately. Enter the portal with a character and verify the transfer. Close the area or wait for its lifetime, then verify the closed portal cannot transfer anyone. Create a separate exit in the destination if the party must find a way back.
+
+### Lever that opens and closes a portal
+
+Follow the portal recipe, but make the original Tile visible, choose Double-click Tile, enable Toggle and use a Persistent FX. An eligible character can activate the lever, walk to the portal and enter it. A second lever interaction closes it. For a GM-only control, enable the GM permissions as required. This uses one Trigger; Linked Activation is not required.
+
+### Traditional trap and persistent hazard
+
+Create a hidden Trigger with On Token Enter. Enable movement pause if you need to stop a Token while adjudicating the trap. Enable Saving Throw (for example Dexterity DC 14), Damage (for example `2d6` fire) and a condition such as Full on Failure / Half on Success. Leave On Effect Area clear to resolve consequences at the plate. Choose Reveal on Trigger if desired and the intended After Trigger behavior. When a Token enters, record PASS or NOT PASS, press Roll Damage if eligible, and release the Token. For an ongoing hazard, choose Next entries: persistent damage hazard and the appropriate hazard Save policy. To place a hazard remotely instead, configure the primary FX rectangle, assign the Save and Damage to On Effect Area, and open it with the original Trigger; later entries into the active area are resolved individually.
+
+### Environmental visual switch (no Tokens)
+
+Create a visible Trigger Tile, choose Double-click Tile and enable Toggle, Allow GM activation without a Token and GM ignores Token distance. Enable only Visual FX with On Activation and Persistent, add and position any desired layers, and leave Save, Damage and Scene Transition disabled. Double-click the mechanism to display the ambient magic, torch-like glow or particles; double-click again to stop them. This does not change mechanical lighting, vision or shadows.
+
+## Troubleshooting
+
+| Problem | What to check |
+| --- | --- |
+| A route is unlinked or ambiguous | Open Check Routes; choose a return link or an existing One-Way Arrival. Check that the destination exists and save. |
+| Player cannot use a Tile | Verify visibility, trigger permission, the selected activation method, assigned character and proximity. Double-click mechanisms must be accessible to players. |
+| Portal does not transfer | Check Effect Area State, On Effect Area for Scene Transition, destination and Arrival, Save conditions and transfer mode. GM Confirmation requires Move Token. Confirm the actual interaction rectangle and its lifetime. |
+| Token remains paused | Use Release Token on its GM resolution card; the Tiles controls also offer Release Paused Tokens. Release does not reveal or reset a Trigger. |
+| Damage / transition is not eligible | Resolve the configured Save in the same consequence area, confirm required fields and use the appropriate GM action. |
+| JB2A list is empty | Enable compatible Sequencer and JB2A modules, ensure the library is registered, and clear filters. Missing media can prevent playback even with an existing path. |
+| Visual preview differs from live FX | Save the Tile after applying Canvas edits. Check the selected path, size, angle, stack order, and compatible Sequencer version. Preview Stack is a short sample, not the full lifetime. |
+| A layer never starts | Check Playback Order and start mode. After Previous requires Natural; other lifetimes use the explicit delay. A fixed window may expire before a delayed layer is due. A closed mechanism cancels pending starts. |
+| Visuals remain after a mechanism closes | Use Stop Active FX or Reset; check whether they belong to a separate Tile or a different activation. Verify with the primary GM and report reproducible behavior. |
+| GM is viewing a different Scene | A connected viewer of the target Scene must be able to originate the FX. Delayed layers cannot start on an unrelated Scene. |
+
+For a bug report include Foundry build, game system version, Sequencer/JB2A versions (if relevant), module version, Tile configuration, activation method and whether the issue occurs for GM or player. Use a copy of the World to isolate interactions with other modules.
+
+CTN is designed for navigation, spatial triggers and visual presentation. It does not provide a general macro engine, NPC spawner or native light automation. To bypass CTN on a Scene drag, hold Shift before dropping. For version changes, consult [CHANGELOG.md](CHANGELOG.md).

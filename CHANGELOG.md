@@ -1,3 +1,21 @@
+# Changelog
+
+## v1.1.18 — FX playback timeline and GM guide (QA, 2026-12-09)
+
+### Added
+- Independent playback ranks for additional FX layers; the primary effect launches first regardless of Z-index. Together, After Previous and After Delay support mixed concurrent/sequential playback. Existing layers default to Together; original visual stack and mechanical primary geometry are retained.
+- After Previous waits for natural playback completion. Non-natural group lifetimes use the saved explicit delay instead, with an explanatory UI hint and preservation of the natural-mode preference. Delays are measured from the preceding layer launch. Fixed Duration is the total group window; late layers are clipped or skipped, not extended beyond the window.
+- Preview Stack samples each layer for two seconds while respecting playback order and delays; individual preview and Canvas editing remain local.
+
+### Fixed / refined
+- Cancellable occurrence-scoped playback scheduling; Stop, Reset, Toggle OFF and Effect Area closure cancel pending launches as well as active effects. Remote-end messages cancel the runner before effect cleanup. Late callbacks and remote cancellation are guarded by occurrence identity; natural Effect Area safety deadlines account for sequence delays/stages.
+- Compact Trigger and FX form spacing, collapsed playback summaries, independent playback-rank controls and translated hints (EN / pt-BR).
+
+### Documentation / compatibility
+- README reorganized as a GM user guide: setup, routes, arrivals, traps, portals, Toggle, linked activation, FX, timelines, recipes and troubleshooting. Technical release notes remain here.
+- Existing navigation, saving throw, damage, party, linked activation, transition and one-way arrival mechanics retained. Foundry V13.351 remains the declared experimental minimum; V14 remains the established baseline. No JB2A media is included. Existing flags need no manual migration.
+- Runtime Foundry V13/V14, real JB2A playback timing and multi-client QA remain required. Local tests exercise scheduling and simulated playback, not actual media rendering.
+
 ## v1.1.17 — Visual FX layers (QA candidate)
 
 - Added one Visual FX group with up to 16 independently configurable JB2A layers.
@@ -59,7 +77,6 @@
 - Linked Activation moved to the top of Trigger Tile settings; previous options remain for independent target Tiles.
 - Compact Trigger checkboxes and filter fields for Destination Scene and Arrival selections.
 
-# Changelog
 
 ## 1.1.13c — Interactive Visual FX area and Linked Activation (QA, 2026-10-24)
 

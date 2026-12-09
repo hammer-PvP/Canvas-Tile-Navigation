@@ -426,3 +426,17 @@
 .ctn-fx-layer-footer { display: flex; gap: .3rem; flex-wrap: wrap; margin: .25rem 0 .35rem; }
 .ctn-fx-layer-footer button { flex: 1 1 auto; min-width: 0; font-size: .8rem; }
 .ctn-fx-layer-fields input[data-ctn-layer-field="effect"] { min-width: 0; flex: 1 1 auto; }
+
+/* Compact Tile forms; controls retain native sizing and remain accessible. */
+.ctn-trigger-config .ctn-trigger-toggle-row { margin: .05rem 0; min-height: 1.35rem; }
+.ctn-trigger-config .ctn-trigger-option-body { margin: .08rem 0 .18rem .85rem; padding-left: .4rem; }
+.ctn-trigger-config .ctn-trigger-option-body .form-group { margin: .12rem 0; }
+.ctn-trigger-config hr, .ctn-fx-config .ctn-fx-separator { margin: .2rem 0; }
+.ctn-trigger-config p.hint, .ctn-fx-config p.hint { margin: .15rem 0 .25rem; }
+.ctn-fx-config .form-group { margin: .15rem 0; }
+.ctn-fx-layers { gap: .2rem; margin: .22rem 0; }
+.ctn-fx-layer > summary { padding: .22rem .4rem; min-height: 1.8rem; }
+.ctn-fx-layer-fields { padding: .25rem .4rem .35rem; }
+.ctn-fx-layer-footer { gap: .22rem; margin: .18rem 0 .22rem; }
+.ctn-fx-layer-fields select[data-ctn-layer-field="playbackOrder"] { flex: 0 1 5rem; min-width: 3rem; }
+.ctn-fx-timing-hint { overflow-wrap: anywhere; }

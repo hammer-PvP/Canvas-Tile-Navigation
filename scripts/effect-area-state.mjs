@@ -4,12 +4,12 @@
  */
 import { MODULE_ID } from './constants.mjs';
 import { isOn, TRIGGER_AREA, tokenInsideTriggerArea } from './trigger-areas.mjs';
-import { stopTileFX } from './seqfx.mjs';
+import { stopTileFX, fxConfig, fxPlaybackLayers } from './seqfx.mjs';
+import { naturalTimelineSafetyMs } from './fx-timeline.mjs';
 
 const TICK_MS = 250;
 const TOKEN_ENTRY_GRACE_MS = 1200;
 const AREA_ENTRY_GRACE_MS = 1200; // PreMove can report an entry before Token coordinates commit
-const NATURAL_SAFETY_MS = 60000; // Upper bound if media completion callback is lost.
 const TRANSITIONS = new Map();
 const TRACKED = new Map();
 let watcher = null;
@@ -90,7 +90,7 @@ export async function setEffectAreaActive(tile, active, { tokenUuid = '', expect
         id: foundry.utils.randomID(), startedAt: now, tokenUuid: String(tokenUuid || ''),
         lifetime, occupiedOnce: lifetime === 'area' && areaHasOccupant(tile),
         expiresAt: lifetime === 'seconds' ? now + fx.seconds * 1000
-          : lifetime === 'natural' ? now + NATURAL_SAFETY_MS : null
+          : lifetime === 'natural' ? now + naturalTimelineSafetyMs(fxPlaybackLayers(fxConfig(tile))) : null
       };
       await tile.update({
         [`flags.${MODULE_ID}.trigger.effectActive`]: true,
