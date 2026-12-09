@@ -12,6 +12,7 @@ import {
   ICONS
 } from "./constants.mjs";
 import { scheduleRouteReconciliation } from "./route-service.mjs";
+import { openRegionTransferManager } from "./region-transfer-manager.mjs";
 import { openRouteManager } from "./route-manager.mjs";
 import { armTriggerPlacement, releaseAllPausedTokens } from "./trigger-service.mjs";
 import { armTransitionPlacement } from "./transition-service.mjs";
@@ -161,6 +162,11 @@ export function registerArrivalControls() {
       button: true,
       visible: true,
       onChange: () => openRouteManager()
+    };
+
+    controls.tiles.tools.ctnRegionTransfer = {
+      name: "ctnRegionTransfer", title: "CTN.RegionTransfer.Title", icon: "fa-solid fa-arrows-turn-right",
+      order: baseOrder + 5, button: true, visible: true, onChange: () => openRegionTransferManager()
     };
 
     controls.tiles.tools.ctnReleasePaused = {

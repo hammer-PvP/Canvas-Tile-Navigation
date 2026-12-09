@@ -179,7 +179,7 @@ export function getIncomingSourcesForArrival(arrival) {
   });
 }
 
-export function getIncomingRouteCandidates(arrival) {
+export function getIncomingRouteCandidates(arrival, { includeResolved = false } = {}) {
   if (!arrival || !isArrivalPoint(arrival) || !arrival.parent) return [];
   const alreadyLinked = new Set(getIncomingLinksForArrival(arrival).map((link) => link.uuid));
 
@@ -189,7 +189,7 @@ export function getIncomingRouteCandidates(arrival) {
       if (nav?.targetSceneUuid !== arrival.parent.uuid) return false;
       if (alreadyLinked.has(link.uuid)) return false;
       const status = getRouteStatus(link);
-      return ![ROUTE_STATUS.LINKED, ROUTE_STATUS.ONE_WAY].includes(status);
+      return includeResolved || ![ROUTE_STATUS.LINKED, ROUTE_STATUS.ONE_WAY].includes(status);
     })
     .sort((a, b) => {
       const sa = a.parent?.name ?? "";

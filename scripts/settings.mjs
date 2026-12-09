@@ -7,6 +7,7 @@ import {
   TRIGGER_PERMISSION,
   LABEL_DISPLAY
 } from "./constants.mjs";
+import { RegionTransferManager } from "./region-transfer-manager.mjs";
 import { RouteManagerApplication } from "./route-manager.mjs";
 import { AssetFolderSettingsApplication } from "./asset-folder.mjs";
 
@@ -148,6 +149,11 @@ export function registerSettings() {
       [LABEL_DISPLAY.ALWAYS]: choice("LabelAlways")
     },
     default: LABEL_DISPLAY.HOVER
+  });
+
+  game.settings.registerMenu(MODULE_ID, "regionTransferManager", {
+    name: "CTN.RegionTransfer.Title", label: "CTN.RegionTransfer.MenuLabel", hint: "CTN.RegionTransfer.MenuHint",
+    icon: "fa-solid fa-arrows-turn-right", type: RegionTransferManager, restricted: true
   });
 
   game.settings.registerMenu(MODULE_ID, "routeManager", {

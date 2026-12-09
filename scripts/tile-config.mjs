@@ -57,6 +57,8 @@ import { emitVisualFX, stopTileFX } from "./seqfx.mjs";
 import { linkedData, linkedIsActive, linkedSourceCandidates, setLinkedActive, deactivateLinkedTargets } from "./linked-activation.mjs";
 import { effectAreaIsActive, setEffectAreaActive } from "./effect-area-state.mjs";
 
+import { wireDestinationFilter, ensureCurrentOption } from "./destination-filter.mjs";
+
 const escapeHTML = (value) => foundry.utils.escapeHTML(String(value ?? ""));
 
 function option(value, label, current) {
@@ -320,7 +322,7 @@ function triggerConfigHTML(tile, data) {
 
 function arrivalConfigHTML(tile, nav) {
   const sources = getIncomingSourcesForArrival(tile);
-  const candidates = getIncomingRouteCandidates(tile);
+  const candidates = getIncomingRouteCandidates(tile, { includeResolved: true });
   const incomingOptions = [
     `<option value="">${escapeHTML(localized("CTN.TileConfig.AddIncomingRoute"))}</option>`,
     ...candidates.map((link) => option(
@@ -874,6 +876,7 @@ function wireIncomingRoute(container, arrivalTile) {
     if (!link) return;
     await setOneWay(link, arrivalTile);
     select.value = "";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
   });
 }
 
@@ -1070,20 +1073,13 @@ function wireTriggerConfig(container, tile) {
     damageInputs.forEach((input, index) => { input.required = enabled("damageEnabled") && !damageReady && index === 0; });
   };
 
-  const bindSearch = (input, select) => {
-    if (!input || !select) return;
-    input.addEventListener('input', () => {
-      const q = input.value.trim().toLocaleLowerCase();
-      for (const opt of select.options) {
-        opt.hidden = !!q && opt.value !== select.value && !opt.textContent.toLocaleLowerCase().includes(q);
-      }
-    });
-  };
-  bindSearch(root.querySelector('[data-ctn-trigger-scene-search]'), sceneSelect);
-  bindSearch(root.querySelector('[data-ctn-trigger-arrival-search]'), arrivalSelect);
+  ensureCurrentOption(arrivalSelect, triggerData(tile)?.transitionArrivalUuid);
+  wireDestinationFilter(sceneSelect, { hide: false, searchInput: root.querySelector('[data-ctn-trigger-scene-search]') });
+  const arrivalFilter = wireDestinationFilter(arrivalSelect, { searchInput: root.querySelector('[data-ctn-trigger-arrival-search]') });
   sceneSelect?.addEventListener("change", () => {
     if (!arrivalSelect) return;
     arrivalSelect.innerHTML = triggerArrivalOptions(sceneSelect.value, "");
+    arrivalFilter?.refreshCatalog();
     arrivalSelect.dispatchEvent(new Event("change", { bubbles: true }));
   });
   arrivalSelect?.addEventListener("change", refresh);
@@ -1146,6 +1142,20 @@ export function registerTileConfigHooks() {
     if (transition || trigger) wireAssetConfig(host, tile);
     wireFXConfig(host, tile, application);
     if (transition || trigger) wireLinkedConfig(host, tile);
+    if (transition) {
+      wireDestinationFilter(host.querySelector(`[name="flags.${MODULE_ID}.transition.connectedTileUuid"]`));
+    } else if (!trigger && isArrivalPoint(tile)) {
+      wireDestinationFilter(host.querySelector('[data-ctn-incoming-route]'));
+    } else if (!trigger && nav?.enabled) {
+      for (const key of ['pairedReturnLinkUuid', 'oneWayArrivalUuid']) {
+        const select = host.querySelector(`[name="flags.${MODULE_ID}.navigation.${key}"]`);
+        ensureCurrentOption(select, nav[key]);
+        wireDestinationFilter(select);
+      }
+      const sceneSelect = host.querySelector(`[name="flags.${MODULE_ID}.navigation.targetSceneUuid"]`);
+      ensureCurrentOption(sceneSelect, nav.targetSceneUuid);
+      wireDestinationFilter(sceneSelect, { hide: false });
+    }
     if (transition) wireTransitionConfig(host, tile);
     else if (trigger) wireTriggerConfig(host, tile);
     else {

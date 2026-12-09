@@ -9,7 +9,7 @@ Canvas Tile Navigation (CTN) lets a GM prepare Scene navigation, arrivals, passa
 3. Open **Game Settings → Configure Settings → Module Settings** and set your default navigation gesture, icon, permissions, labels and preferred asset folder. These are defaults for new Tiles; configure existing Tiles individually.
 4. For Visual FX, install and enable a compatible version of **Sequencer** and either the free or Patreon JB2A library. CTN does not include any JB2A media. Check that the installed library is available in Sequencer before configuring an effect.
 
-**Compatibility:** Foundry V14 is the established baseline. Foundry V13.351+ is declared as experimental and requires functional testing before relying on it in a live World. Use compatible optional dependencies and test on a copy of your World. The navigation core is system-agnostic; D&D5e-specific party membership and native damage depend on the game system. No other automation module is required.
+**Compatibility:** Foundry V14 is the supported generation. Use compatible optional dependencies and test on a copy of your World. The navigation core is system-agnostic; D&D5e-specific party membership and native damage depend on the game system. No other automation module is required.
 
 ## 2. Choose the right Tile
 
@@ -29,6 +29,8 @@ All CTN Tiles use the native Tile Configuration window with a contextual **Canva
 - [Transition Tiles](#transition-tiles)
 - [D&D5e party integration](#dd5e-party-integration)
 - [Route Manager](#route-manager)
+- [Destination filters](#destination-filters)
+- [Native Region Transfer Manager](#native-region-transfer-manager)
 - [Trigger Tiles](#trigger-tiles)
 - [Saving Throw and Damage](#saving-throw-state)
 - [Trigger areas, linked mechanisms and Toggle](#trigger-area-and-effect-area)
@@ -280,6 +282,26 @@ Use **Locate** to find a Tile and **Configure** to edit it. For an unresolved li
 An Arrival can display multiple **Incoming Sources**, including Navigation Links and Trigger Tiles.
 
 ---
+
+## Destination Filters
+
+When configuring a Navigation Link, One-Way Arrival, Transition Tile or Trigger transfer, use **Hide Linked Destinations** (checked by default) to focus on unresolved or unused endpoints. The Route Manager uses the same filter. A valid reciprocal link, valid one-way route or arrival already used by a valid route/trigger is considered linked. Broken links remain available for inspection; the currently selected destination always stays in the list. Search by the label (including the Scene name where shown) to narrow the options. Scene selectors have search without hiding entire Scenes.
+
+Uncheck the filter to show all compatible endpoints again. For example, two Trigger Tiles can deliberately use the same Arrival. The filter is only a display preference in the current form and does not alter existing links or make incompatible connections valid. Paired Transition Tiles still enforce their original exclusive pairing rules. Reassigning an existing Navigation route may replace its original pairing: review the route before making the change.
+
+## Native Region Transfer Manager
+
+Use the manager when an imported adventure already has native Foundry **Scene Regions → Teleport Token** behaviors, for example stairs, dungeon entrances or level transfers. No conversion to CTN Tiles is required.
+
+1. Open the **Tiles** controls and choose **Region Transfer Manager** (or open it from CTN module settings). Only GMs can edit transfers.
+2. Choose **Current viewed Scene**, a **Scene folder** (including subfolders), or **All World Scenes**, then click **Scan / Refresh**. Only Scenes imported into the World are inspected, not compendium packs.
+3. Each row represents one native teleport behavior and therefore one transfer direction. The destination column identifies its target(s) and shows a reciprocal arrow where a matching active return behavior exists. A missing destination is indicated. Search by scene, region, behavior or destination name.
+4. Set an individual row to **Free Flow** (native Allow Choice off) or **Ask Before Transfer** (Allow Choice on). To edit many rows, select the desired rows, choose the property and value, and click **Set selected**. Select both directions of a reciprocal connection if you want both to behave identically. Select visible selects the current search results; hidden selected rows are still included in a bulk edit, and Clear selection resets the selection.
+5. The other editable properties are Enabled/Disabled, Snap to Grid, and Placement where the installed native schema exposes placement choices. Use these deliberately; changing the confirmation alone leaves all other fields untouched.
+6. Click **Review changes**. Check the before/after values, then **Apply changes**. No changes are written before Apply. If a behavior has changed since scanning, the manager reports that row as failed; rescan and review it again. Other successful rows remain applied.
+7. **Restore original** or **Restore selected** stages restoration of properties previously changed by this manager. The first original value of each edited property is stored with the native behavior until restored. Review and apply the restore just like a normal change. Discard pending changes cancels uncommitted edits.
+
+**Important:** Free Flow only disables the optional native teleport choice. It does not change permissions, Scene Levels, other dialogs, or the native token movement logic. When a behavior offers multiple destinations, the Foundry may choose a destination randomly rather than asking the player. Verify these connections before applying Free Flow. The manager does not modify Region shapes, elevation, destination UUIDs, unrelated behaviors, or compendium content. The edited native behaviors continue to work with CTN disabled.
 
 ## Trigger Tiles
 

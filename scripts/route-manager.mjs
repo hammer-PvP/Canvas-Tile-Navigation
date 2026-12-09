@@ -11,6 +11,8 @@ import {
   setOneWay
 } from "./route-service.mjs";
 
+import { wireDestinationFilter, destinationUsage } from "./destination-filter.mjs";
+
 const escapeHTML = (value) => foundry.utils.escapeHTML(String(value ?? ""));
 
 let activeManager = null;
@@ -59,9 +61,9 @@ function rowHTML(row) {
       </div>
 
       <div class="ctn-route-row__resolve"${resolved ? " hidden" : ""}>
-        <select data-role="pair-select">${pairOptions}</select>
+        <div class="ctn-route-destination"><select data-role="pair-select">${pairOptions}</select></div>
         <button type="button" data-action="pair">${escapeHTML(game.i18n.localize("CTN.RouteManager.LinkReturn"))}</button>
-        <select data-role="arrival-select">${arrivalOptions}</select>
+        <div class="ctn-route-destination"><select data-role="arrival-select">${arrivalOptions}</select></div>
         <button type="button" data-action="one-way">${escapeHTML(game.i18n.localize("CTN.RouteManager.MarkOneWay"))}</button>
         <button type="button" data-action="clear">${escapeHTML(game.i18n.localize("CTN.RouteManager.Clear"))}</button>
       </div>
@@ -100,6 +102,8 @@ export class RouteManagerApplication extends foundry.applications.api.Applicatio
     activeManager = this;
     const element = this.element;
 
+    const used = destinationUsage();
+    for (const select of element.querySelectorAll("[data-role=pair-select], [data-role=arrival-select]")) wireDestinationFilter(select, { linked: () => used });
     element.querySelectorAll("[data-action]").forEach((button) => {
       button.addEventListener("click", async (event) => {
         const action = event.currentTarget.dataset.action;

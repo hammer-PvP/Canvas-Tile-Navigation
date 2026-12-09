@@ -440,3 +440,21 @@
 .ctn-fx-layer-footer { gap: .22rem; margin: .18rem 0 .22rem; }
 .ctn-fx-layer-fields select[data-ctn-layer-field="playbackOrder"] { flex: 0 1 5rem; min-width: 3rem; }
 .ctn-fx-timing-hint { overflow-wrap: anywhere; }
+
+/* Destination selectors: interface-only controls, independent of document flags. */
+.ctn-destination-filter { display: flex; flex-direction: column; align-items: stretch; gap: .15rem; width: 100%; min-width: 0; }
+.ctn-destination-filter label { display: flex; align-items: center; gap: .25rem; font-size: .85rem; white-space: normal; }
+.ctn-destination-filter input[type="search"], .ctn-route-destination select { width: 100%; min-width: 0; }
+.ctn-route-destination { min-width: 0; }
+.ctn-config .form-fields:has(> .ctn-destination-filter) { flex-wrap: wrap; }
+.ctn-region-transfer-app .window-content { min-height: 0; overflow: auto; }
+.ctn-region-transfer { display: flex; flex-direction: column; gap: .4rem; min-height: 0; }
+.ctn-region-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem; }
+.ctn-region-actions > button, .ctn-region-actions > select { flex: 0 1 auto; width: auto; max-width: 100%; }
+.ctn-region-transfer [hidden] { display: none !important; }
+.ctn-region-table-scroll { overflow: auto; min-height: 0; }
+.ctn-region-transfer table { width: 100%; margin: 0; }
+.ctn-region-transfer th, .ctn-region-transfer td { text-align: left; padding: .3rem; vertical-align: top; }
+.ctn-region-transfer td:nth-child(2) { min-width: 200px; overflow-wrap: anywhere; }
+.ctn-region-transfer td select { min-width: 85px; width: 100%; }
+.ctn-region-transfer .ctn-region-report { border: 1px solid var(--color-border-light-tertiary); padding: .3rem; overflow-wrap: anywhere; }

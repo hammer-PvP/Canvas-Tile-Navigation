@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.1.19 — Native Region Transfer Manager and destination filters (QA, 2026-12-09)
+
+### Added
+- GM-only Region Transfer Manager scans the viewed Scene, Scene folders (including descendants) or all World Scenes. Lists each native Teleport Token behavior and its destinations, reciprocal links and missing targets; search and select one or many directions.
+- Stage and review individual or bulk edits to native Allow Choice (Free Flow / Ask), enabled state, snap and schema-supported placement. Original values are saved on the behavior for per-field restoration; stale edits and failed writes are reported. Multi-destination Free Flow may choose randomly. No Region conversion or replacement transfer engine.
+- Default-on Hide Linked Destinations and text search for CTN route, transition and trigger arrival selectors, including Route Manager. Current selections and broken endpoints remain visible; unchecking restores compatible options without changing route rules.
+
+### Documentation / compatibility
+- README explains the GM workflow, review/restore and filtering. Manifest declares Foundry 14 as minimum and verified generation (no build pin); V13 is no longer supported. Actual V14 runtime QA remains required.
+- Existing FX, navigation, damage, save, transfer and linked activation mechanics are unchanged. No premium module content distributed.
+
 ## v1.1.18 — FX playback timeline and GM guide (QA, 2026-12-09)
 
 ### Added
