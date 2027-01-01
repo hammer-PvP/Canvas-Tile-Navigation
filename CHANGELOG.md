@@ -1,14 +1,14 @@
 # Changelog
 
-## v1.1.22 — Thumbnails in the CTN Library (QA, 2027-01-01)
+## v1.1.22 — Thumbnails in the CTN Library (2027-01-01)
 
 ### Changed
 - The CTN Library shows a thumbnail and name for every bundled image, in a grid grouped by icons, hazards, holes and traps. It opens inside the Tile Image section, so the window does not cut it off. The closed control shows the current image, including custom ones.
 
 ### Compatibility
-- Interface only: no flags, settings or mechanics changed, and no migration is needed. Runtime Foundry V14 QA remains required.
+- Interface only: no flags, settings or mechanics changed, and no migration is needed.
 
-## v1.1.21 — Outlined icons and bundled image library (QA, 2027-01-01)
+## v1.1.21 — Outlined icons and bundled image library (2027-01-01)
 
 ### Added
 - Fourteen SVG icons for Trigger and Transition Tiles: one-way fall, Scene transition, portal, energy bridge on/off, lever on/off, pressure plate, spikes, fire, saving throw, reveal, linked activation and generic trap.
@@ -20,9 +20,9 @@
 
 ### Documentation / compatibility
 - README describes the library and restores the asset and AI-assistance notices.
-- No flags, settings or mechanics changed, and no migration is needed. Images do not switch automatically between Trigger states. Runtime Foundry V14 QA remains required.
+- No flags, settings or mechanics changed, and no migration is needed. Images do not switch automatically between Trigger states.
 
-## v1.1.20 — Visual FX panel layout and wider CTN tab (QA, 2026-12-31)
+## v1.1.20 — Visual FX panel layout and wider CTN tab (2026-12-31)
 
 ### Fixed
 - The Visual FX section no longer grows past the Tile Configuration window when a layer has a long effect name. Long layer titles end in an ellipsis and every control stays reachable at narrow widths.
@@ -31,7 +31,7 @@
 - Opening the Canvas Tile Navigation tab widens the native Tile Configuration window to 720 px (limited to the available screen width), once per opening. A width already chosen by the GM, detached windows and Tiles without CTN data are left unchanged.
 
 ### Compatibility
-- Interface only: no flags, settings or mechanics changed, and no migration is needed. Runtime Foundry V14 QA remains required.
+- Interface only: no flags, settings or mechanics changed, and no migration is needed.
 
 ## v1.1.19 — Native Region Transfer Manager and destination filters (QA, 2026-12-09)
 
