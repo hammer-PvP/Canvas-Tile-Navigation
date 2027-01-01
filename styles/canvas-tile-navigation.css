@@ -276,6 +276,101 @@
   min-width: 2.25rem;
 }
 
+/* Bundled image library: opens in the form flow, so the window never clips it. */
+.ctn-asset-config button.ctn-library__toggle {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.5rem;
+  width: 100%;
+  height: auto;
+  min-height: 2.75rem;
+  padding: 0.25rem 0.5rem;
+  text-align: start;
+}
+
+.ctn-library__toggle img,
+.ctn-library__item img {
+  object-fit: contain;
+  border: none;
+  border-radius: 4px;
+  background: #77757c;
+}
+
+.ctn-library__toggle img {
+  flex: 0 0 2.25rem;
+  width: 2.25rem;
+  height: 2.25rem;
+}
+
+.ctn-library__toggle img[hidden],
+.ctn-library[hidden] {
+  display: none;
+}
+
+.ctn-library__toggle span {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ctn-library__toggle[aria-expanded="true"] i {
+  transform: rotate(180deg);
+}
+
+.ctn-library {
+  position: relative;
+  max-height: 24rem;
+  overflow-y: auto;
+  margin-block: 0.35rem;
+  padding: 0.5rem;
+  border: 1px solid rgba(128, 128, 128, 0.5);
+  border-radius: 4px;
+}
+
+.ctn-library__group h4 {
+  margin: 0.25rem 0;
+  font-weight: bold;
+}
+
+.ctn-library__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(5.75rem, 1fr));
+  gap: 0.4rem;
+  margin-bottom: 0.6rem;
+}
+
+.ctn-asset-config button.ctn-library__item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.25rem;
+  width: 100%;
+  min-width: 0;
+  height: auto;
+  margin: 0;
+  padding: 0.35rem;
+  font-size: 0.75rem;
+  line-height: 1.15;
+  text-align: center;
+  white-space: normal;
+}
+
+.ctn-library__item img {
+  width: 4rem;
+  height: 4rem;
+}
+
+.ctn-library__item span {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.ctn-asset-config button.ctn-library__item[aria-pressed="true"] {
+  outline: 2px solid #ff9829;
+  outline-offset: -2px;
+}
+
 .ctn-asset-folder-settings__body {
   display: flex;
   flex-direction: column;
@@ -292,6 +387,9 @@
 /* Optional Sequencer FX controls are entirely collapsed until enabled. */
 .ctn-fx-config [data-ctn-fx-body][hidden],
 .ctn-fx-config [hidden] { display: none !important; }
+/* A fieldset defaults to min-content width: one long nowrap layer title would
+   otherwise push the whole section past the window edge. */
+.ctn-fx-config { min-inline-size: 0; }
 .ctn-fx-config .form-group .form-fields { min-width: 0; }
 .ctn-fx-config .form-fields input[type="number"] { min-width: 3.75rem; flex: 1 1 4.5rem; }
 .ctn-fx-config .ctn-fx-file { display: flex; min-width: 0; gap: 0.25rem; }

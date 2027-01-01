@@ -553,7 +553,7 @@ CTN currently exposes world defaults for:
 - Default CTN Asset Folder
 - Route Manager
 
-The **Default CTN Asset Folder** is selected through Foundry's native File Picker. CTN stores only the preferred source and folder path; it does not create folders, upload files, copy files, or manage an asset library. When a Trigger or Transition Tile image is browsed from its CTN configuration tab, the File Picker opens at that preferred folder when available.
+The **Default CTN Asset Folder** is selected through Foundry's native File Picker. CTN stores only the preferred source and folder path; it does not create folders, upload files, copy files, or manage your files. When a Trigger or Transition Tile image is browsed from its CTN configuration tab, the File Picker opens at that preferred folder when available.
 
 Creation defaults are copied into new Tiles. Existing Tiles remain individually editable.
 
@@ -564,6 +564,26 @@ Creation defaults are copied into new Tiles. Existing Tiles remain individually 
 Tiles created by CTN expose a dedicated **Canvas Tile Navigation** tab in Foundry's native Tile Configuration window. The tab is contextual: Navigation Links, One-Way Arrivals, Trigger Tiles, and Transition Tiles each show only the CTN controls relevant to that Tile type. Normal non-CTN Tiles do not receive this tab.
 
 Trigger and Transition Tiles also expose their native Tile image in this tab, with a Browse button that uses the configured Default CTN Asset Folder when available.
+
+### CTN Library
+
+**CTN Library**, below the Tile image, shows the current image. Click it to open a grid with thumbnails of the images bundled with CTN: icons, hazards, holes and traps. Choosing one fills the native Tile image; save the Tile to apply it. **Custom image** means the Tile uses any other file. The image does not change automatically when a Trigger changes state, so the on/off icons are chosen manually.
+
+### Asset Notice
+
+The bundled visual assets are generic gameplay resources intended to represent common environmental elements, hazards, navigation markers, and similar spatial features. They include concepts such as fire, acid, poison, ice, lava, holes, spikes, and related effects.
+
+These assets are provided solely as optional visual resources for use with Canvas Tile Navigation. They are not intended to reproduce, represent, or reference any specific adventure, setting, map, character, creature, product, brand, or third-party intellectual property.
+
+The bundled assets are not required for CTN's core functionality. GMs may use their own images and artwork for Navigation Tiles, Trigger Tiles, Arrival Areas, Hazard Areas, and other supported Tile-based workflows.
+
+### AI-Assisted Asset Disclosure
+
+Some bundled visual assets included with Canvas Tile Navigation were created with the assistance of generative AI tools and may have received additional manual selection, cleanup, transparency preparation, conversion, or other editing before being packaged with the module.
+
+These AI-assisted assets are used only as optional generic visual resources for gameplay elements such as hazards, holes, spikes, fire, acid, poison, ice, lava, and similar environmental effects. They are not intended to depict or reproduce any specific protected character, setting, adventure, map, product, brand, or third-party artwork.
+
+Canvas Tile Navigation does **not** use, call, or require any generative AI service at runtime. Generative AI is only part of the creation process for some bundled visual assets.
 
 ---
 

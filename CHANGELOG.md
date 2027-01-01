@@ -1,5 +1,38 @@
 # Changelog
 
+## v1.1.22 — Thumbnails in the CTN Library (QA, 2027-01-01)
+
+### Changed
+- The CTN Library shows a thumbnail and name for every bundled image, in a grid grouped by icons, hazards, holes and traps. It opens inside the Tile Image section, so the window does not cut it off. The closed control shows the current image, including custom ones.
+
+### Compatibility
+- Interface only: no flags, settings or mechanics changed, and no migration is needed. Runtime Foundry V14 QA remains required.
+
+## v1.1.21 — Outlined icons and bundled image library (QA, 2027-01-01)
+
+### Added
+- Fourteen SVG icons for Trigger and Transition Tiles: one-way fall, Scene transition, portal, energy bridge on/off, lever on/off, pressure plate, spikes, fire, saving throw, reveal, linked activation and generic trap.
+- CTN Library list in the Tile Image section of Trigger and Transition Tiles. It fills the native Tile image with a bundled icon, hazard, hole or trap; custom images and the File Picker work as before.
+- The hole, trap and hazard images removed in 1.1.8 return at their original paths, resized to 768 px, with cleaned transparency and no hard-cut edges.
+
+### Changed
+- The six navigation icons are redrawn as SVG with a dark outline, so they stay readable on light maps. New Tiles use the SVG files. The PNG files keep their paths and carry the same outlined artwork, so existing Tiles show it too.
+
+### Documentation / compatibility
+- README describes the library and restores the asset and AI-assistance notices.
+- No flags, settings or mechanics changed, and no migration is needed. Images do not switch automatically between Trigger states. Runtime Foundry V14 QA remains required.
+
+## v1.1.20 — Visual FX panel layout and wider CTN tab (QA, 2026-12-31)
+
+### Fixed
+- The Visual FX section no longer grows past the Tile Configuration window when a layer has a long effect name. Long layer titles end in an ellipsis and every control stays reachable at narrow widths.
+
+### Changed
+- Opening the Canvas Tile Navigation tab widens the native Tile Configuration window to 720 px (limited to the available screen width), once per opening. A width already chosen by the GM, detached windows and Tiles without CTN data are left unchanged.
+
+### Compatibility
+- Interface only: no flags, settings or mechanics changed, and no migration is needed. Runtime Foundry V14 QA remains required.
+
 ## v1.1.19 — Native Region Transfer Manager and destination filters (QA, 2026-12-09)
 
 ### Added

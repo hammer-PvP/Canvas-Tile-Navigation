@@ -57,6 +57,7 @@ import { emitVisualFX, stopTileFX } from "./seqfx.mjs";
 import { linkedData, linkedIsActive, linkedSourceCandidates, setLinkedActive, deactivateLinkedTargets } from "./linked-activation.mjs";
 import { effectAreaIsActive, setEffectAreaActive } from "./effect-area-state.mjs";
 
+import { assetLibrary } from "./asset-library.mjs";
 import { wireDestinationFilter, ensureCurrentOption } from "./destination-filter.mjs";
 
 const escapeHTML = (value) => foundry.utils.escapeHTML(String(value ?? ""));
@@ -67,6 +68,19 @@ function option(value, label, current) {
 
 function localized(key) {
   return game.i18n.localize(key);
+}
+
+function assetLibraryHTML() {
+  return assetLibrary().map((group) => `
+    <section class="ctn-library__group">
+      <h4>${escapeHTML(localized(group.label))}</h4>
+      <div class="ctn-library__grid">${group.items.map((item) => `
+        <button type="button" class="ctn-library__item" data-ctn-library-item="${escapeHTML(item.path)}" aria-pressed="false" title="${escapeHTML(localized(item.label))}">
+          <img src="${escapeHTML(item.path)}" alt="" loading="lazy" draggable="false">
+          <span>${escapeHTML(localized(item.label))}</span>
+        </button>`).join("")}
+      </div>
+    </section>`).join("");
 }
 
 function tileImageConfigHTML(tile) {
@@ -80,6 +94,17 @@ function tileImageConfigHTML(tile) {
           <button type="button" data-ctn-tile-image-browse title="${escapeHTML(localized("CTN.AssetFolder.BrowseImage"))}"><i class="fa-solid fa-folder-open"></i></button>
         </div>
       </div>
+      <div class="form-group">
+        <label>${escapeHTML(localized("CTN.AssetLibrary.Label"))}</label>
+        <div class="form-fields">
+          <button type="button" class="ctn-library__toggle" data-ctn-library-toggle aria-expanded="false">
+            <img alt="" data-ctn-library-current-image draggable="false" hidden>
+            <span data-ctn-library-current-label></span>
+            <i class="fa-solid fa-chevron-down" inert></i>
+          </button>
+        </div>
+      </div>
+      <div class="ctn-library" data-ctn-library-panel hidden>${assetLibraryHTML()}</div>
       <p class="hint">${escapeHTML(localized("CTN.AssetFolder.TileImageHint"))}</p>
     </fieldset>
   `;
@@ -731,12 +756,62 @@ function wireAssetConfig(container, tile) {
   const nativeField = form ? nativeTextureField(form) : null;
   if (!nativeField && input) input.name = "texture.src";
 
-  const syncToNative = () => setTextureFieldValue(nativeField, input?.value ?? "");
+  // The library is a shortcut for the image field; it stores nothing itself.
+  const libraryToggle = root.querySelector("[data-ctn-library-toggle]");
+  const libraryPanel = root.querySelector("[data-ctn-library-panel]");
+  const libraryItems = [...root.querySelectorAll("[data-ctn-library-item]")];
+  const currentImage = root.querySelector("[data-ctn-library-current-image]");
+  const currentLabel = root.querySelector("[data-ctn-library-current-label]");
+  // Videos and missing files have no thumbnail; the label still identifies them.
+  currentImage?.addEventListener("error", () => { currentImage.hidden = true; });
+  const syncLibrary = () => {
+    const current = input?.value ?? "";
+    let selected = null;
+    for (const item of libraryItems) {
+      const active = item.dataset.ctnLibraryItem === current;
+      item.setAttribute("aria-pressed", String(active));
+      if (active) selected = item;
+    }
+    if (currentLabel) currentLabel.textContent = selected?.title ?? localized("CTN.AssetLibrary.Custom");
+    if (currentImage && currentImage.getAttribute("src") !== current) {
+      currentImage.hidden = !current;
+      if (current) currentImage.src = current;
+      else currentImage.removeAttribute("src");
+    }
+  };
+  const openLibrary = (open) => {
+    if (!libraryPanel || !libraryToggle) return;
+    libraryPanel.hidden = !open;
+    libraryToggle.setAttribute("aria-expanded", String(open));
+    const selected = open ? libraryItems.find((item) => item.getAttribute("aria-pressed") === "true") : null;
+    if (selected) libraryPanel.scrollTop = selected.offsetTop - (libraryPanel.clientHeight - selected.offsetHeight) / 2;
+  };
+  const syncToNative = () => {
+    setTextureFieldValue(nativeField, input?.value ?? "");
+    syncLibrary();
+  };
+  libraryToggle?.addEventListener("click", () => openLibrary(libraryPanel.hidden));
+  for (const item of libraryItems) item.addEventListener("click", () => {
+    if (!input) return;
+    input.value = item.dataset.ctnLibraryItem;
+    syncToNative();
+    openLibrary(false);
+    libraryToggle?.focus();
+  });
+  root.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !libraryPanel || libraryPanel.hidden) return;
+    event.preventDefault();
+    event.stopPropagation();
+    openLibrary(false);
+    libraryToggle?.focus();
+  });
+  syncLibrary();
   input?.addEventListener("input", syncToNative);
   input?.addEventListener("change", syncToNative);
 
   nativeField?.addEventListener?.("change", () => {
     if (input) input.value = nativeField.value ?? tile.texture?.src ?? "";
+    syncLibrary();
   });
 
   root.querySelector("[data-ctn-tile-image-browse]")?.addEventListener("click", async () => {
@@ -746,6 +821,7 @@ function wireAssetConfig(container, tile) {
       callback: (path) => {
         if (input) input.value = String(path ?? "");
         setTextureFieldValue(nativeField, String(path ?? ""));
+        syncLibrary();
       }
     });
   });
@@ -764,6 +840,33 @@ function findTabPanel(form, tab) {
     if (isTabControl(candidate)) return false;
     return Boolean(candidate.querySelector("input, select, .form-group"));
   }) ?? null;
+}
+
+/** Comfortable width for the CTN tab with every feature and FX layers enabled. */
+const CTN_TAB_WIDTH = 720;
+const WINDOW_MARGIN = 16;
+const widenedApplications = new WeakSet();
+
+/** Widen the native Tile window the first time the CTN tab is opened after the
+ * window opens. A width the GM already chose, or a detached window, is kept. */
+function widenForCtnTab(application) {
+  if (widenedApplications.has(application)) return;
+  widenedApplications.add(application);
+  application.addEventListener?.("close", () => widenedApplications.delete(application), { once: true });
+
+  const element = application.element;
+  if (!element || element.ownerDocument !== document || typeof application.setPosition !== "function") return;
+  const initial = application.options?.position?.width;
+  const current = Number(application.position?.width) || element.offsetWidth;
+  if (Number.isFinite(initial) && Math.abs(current - initial) > 1) return;
+
+  const width = Math.min(CTN_TAB_WIDTH, window.innerWidth - WINDOW_MARGIN * 2);
+  if (width <= current) return;
+  const left = Number(application.position?.left) || 0;
+  application.setPosition({
+    width,
+    left: Math.max(WINDOW_MARGIN, Math.min(left, window.innerWidth - width - WINDOW_MARGIN))
+  });
 }
 
 function injectCtnTab(application, form, html) {
@@ -826,6 +929,7 @@ function injectCtnTab(application, form, html) {
     control.setAttribute("aria-selected", "true");
     panel.classList.add("active");
     if (application.tabGroups) application.tabGroups[group] = "ctn";
+    widenForCtnTab(application);
   });
 
   return panel;
