@@ -292,6 +292,9 @@
 /* Optional Sequencer FX controls are entirely collapsed until enabled. */
 .ctn-fx-config [data-ctn-fx-body][hidden],
 .ctn-fx-config [hidden] { display: none !important; }
+/* A fieldset defaults to min-content width: one long nowrap layer title would
+   otherwise push the whole section past the window edge. */
+.ctn-fx-config { min-inline-size: 0; }
 .ctn-fx-config .form-group .form-fields { min-width: 0; }
 .ctn-fx-config .form-fields input[type="number"] { min-width: 3.75rem; flex: 1 1 4.5rem; }
 .ctn-fx-config .ctn-fx-file { display: flex; min-width: 0; gap: 0.25rem; }
