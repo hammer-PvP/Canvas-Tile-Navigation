@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.1.20 — Visual FX panel layout and wider CTN tab (QA, 2026-12-31)
+
+### Fixed
+- The Visual FX section no longer grows past the Tile Configuration window when a layer has a long effect name. Long layer titles end in an ellipsis and every control stays reachable at narrow widths.
+
+### Changed
+- Opening the Canvas Tile Navigation tab widens the native Tile Configuration window to 720 px (limited to the available screen width), once per opening. A width already chosen by the GM, detached windows and Tiles without CTN data are left unchanged.
+
+### Compatibility
+- Interface only: no flags, settings or mechanics changed, and no migration is needed. Runtime Foundry V14 QA remains required.
+
 ## v1.1.19 — Native Region Transfer Manager and destination filters (QA, 2026-12-09)
 
 ### Added

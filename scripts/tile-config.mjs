@@ -766,6 +766,33 @@ function findTabPanel(form, tab) {
   }) ?? null;
 }
 
+/** Comfortable width for the CTN tab with every feature and FX layers enabled. */
+const CTN_TAB_WIDTH = 720;
+const WINDOW_MARGIN = 16;
+const widenedApplications = new WeakSet();
+
+/** Widen the native Tile window the first time the CTN tab is opened after the
+ * window opens. A width the GM already chose, or a detached window, is kept. */
+function widenForCtnTab(application) {
+  if (widenedApplications.has(application)) return;
+  widenedApplications.add(application);
+  application.addEventListener?.("close", () => widenedApplications.delete(application), { once: true });
+
+  const element = application.element;
+  if (!element || element.ownerDocument !== document || typeof application.setPosition !== "function") return;
+  const initial = application.options?.position?.width;
+  const current = Number(application.position?.width) || element.offsetWidth;
+  if (Number.isFinite(initial) && Math.abs(current - initial) > 1) return;
+
+  const width = Math.min(CTN_TAB_WIDTH, window.innerWidth - WINDOW_MARGIN * 2);
+  if (width <= current) return;
+  const left = Number(application.position?.left) || 0;
+  application.setPosition({
+    width,
+    left: Math.max(WINDOW_MARGIN, Math.min(left, window.innerWidth - width - WINDOW_MARGIN))
+  });
+}
+
 function injectCtnTab(application, form, html) {
   if (form.querySelector("[data-ctn-tab-panel]")) return null;
   const appearanceControl = findTabControl(form, "appearance");
@@ -826,6 +853,7 @@ function injectCtnTab(application, form, html) {
     control.setAttribute("aria-selected", "true");
     panel.classList.add("active");
     if (application.tabGroups) application.tabGroups[group] = "ctn";
+    widenForCtnTab(application);
   });
 
   return panel;
