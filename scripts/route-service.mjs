@@ -459,12 +459,25 @@ export async function reconcileRoutes({ notify = true } = {}) {
   }
 }
 
+let routeEdits = 0;
+
+/** Keep automatic pairing and its warnings away from a route that is still being built. */
+export async function withoutReconciliation(task) {
+  routeEdits += 1;
+  try {
+    return await task();
+  } finally {
+    routeEdits -= 1;
+    scheduleRouteReconciliation();
+  }
+}
+
 export function scheduleRouteReconciliation() {
   if (!game.user?.isGM || reconcileQueued) return;
   reconcileQueued = true;
   setTimeout(async () => {
     reconcileQueued = false;
-    await reconcileRoutes();
+    if (!routeEdits) await reconcileRoutes(); // The running edit schedules its own pass.
   }, 50);
 }
 

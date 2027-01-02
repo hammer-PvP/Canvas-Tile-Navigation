@@ -7,6 +7,7 @@ import {
   POINT_TYPES,
   ROUTE_MODES
 } from "./constants.mjs";
+import { centerTileOn } from "./canvas-placement.mjs";
 import { getCreationDefaults } from "./settings.mjs";
 import { getNextRouteIndex, scheduleRouteReconciliation } from "./route-service.mjs";
 
@@ -65,8 +66,8 @@ function getTexture(scene, displayMode, icon) {
     ?? MISSING_SCENE_ICON;
 }
 
-function getNavigationTileSize() {
-  const size = Number(canvas?.scene?.grid?.size ?? canvas?.grid?.size);
+function getNavigationTileSize(scene) {
+  const size = Number(scene?.grid?.size);
   return Number.isFinite(size) && size > 0 ? Math.round(size) : 100;
 }
 
@@ -90,30 +91,36 @@ async function applyDefaultIconTint(tileDocument, tint) {
   }
 }
 
-async function createNavigationTile(data, event) {
+async function createDroppedTile(data, event) {
   const targetScene = await resolveDroppedScene(data);
   if (!targetScene) {
     ui.notifications.warn(game.i18n.localize("CTN.Notifications.SceneResolveFailed"));
     return;
   }
-
-  if (!canvas?.ready || !canvas.scene) return;
-
-  const defaults = getCreationDefaults();
-  const size = getNavigationTileSize();
+  if (!canvas?.ready) return;
   const point = canvas.canvasCoordinatesFromClient({ x: event.clientX, y: event.clientY });
+  const created = await createNavigationTile(canvas.scene, targetScene, point);
+  if (created) ui.notifications.info(game.i18n.format("CTN.Notifications.Created", { scene: targetScene.name }));
+}
+
+/** Create a Group Travel Tile from `scene` to `targetScene`. With an Arrival Point it is one-way. */
+export async function createNavigationTile(scene, targetScene, point, { arrival = null, name = "", overrides = {}, flags = {} } = {}) {
+  if (!scene || !game.user?.isGM) return null;
+
+  const defaults = { ...getCreationDefaults(), ...overrides };
+  const size = getNavigationTileSize(scene);
   const x = Math.round(point.x - size / 2);
   const y = Math.round(point.y - size / 2);
-  const routeIndex = getNextRouteIndex(canvas.scene, targetScene.uuid);
+  const routeIndex = getNextRouteIndex(scene, targetScene.uuid);
 
   const navigation = {
     enabled: true,
     pointType: POINT_TYPES.LINK,
     routeId: foundry.utils.randomID(),
     routeIndex,
-    routeMode: ROUTE_MODES.PAIRED,
+    routeMode: arrival ? ROUTE_MODES.ONE_WAY : ROUTE_MODES.PAIRED,
     pairedReturnLinkUuid: "",
-    oneWayArrivalUuid: "",
+    oneWayArrivalUuid: arrival?.uuid ?? "",
     targetSceneUuid: targetScene.uuid,
     displayMode: defaults.displayMode,
     icon: defaults.icon,
@@ -126,7 +133,7 @@ async function createNavigationTile(data, event) {
   };
 
   const tileData = {
-    name: `CTN: ${targetScene.name}`,
+    name: name || `CTN: ${targetScene.name}`,
     x,
     y,
     width: size,
@@ -137,26 +144,27 @@ async function createNavigationTile(data, event) {
     },
     flags: {
       [MODULE_ID]: {
+        ...flags,
         navigation
       }
     }
   };
 
   try {
-    const [created] = await canvas.scene.createEmbeddedDocuments("Tile", [tileData]);
+    const [created] = await scene.createEmbeddedDocuments("Tile", [tileData]);
     if (created) {
+      if (name) await centerTileOn(created, point);
       if (defaults.displayMode === DISPLAY_MODES.ICON) {
         await applyDefaultIconTint(created, defaults.iconTint);
       }
 
-      ui.notifications.info(
-        game.i18n.format("CTN.Notifications.Created", { scene: targetScene.name })
-      );
       scheduleRouteReconciliation();
     }
+    return created ?? null;
   } catch (error) {
     console.error(`${MODULE_ID} | Failed to create navigation Tile`, error);
     ui.notifications.error(game.i18n.localize("CTN.Notifications.CreateFailed"));
+    return null;
   }
 }
 
@@ -172,7 +180,7 @@ function onDropCapture(event) {
   event.stopPropagation();
   event.stopImmediatePropagation();
 
-  void createNavigationTile(data, event);
+  void createDroppedTile(data, event);
 }
 
 export function bindSceneDropCapture() {

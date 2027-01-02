@@ -4,7 +4,7 @@ import {
   FX_LIFETIMES, editFXOnCanvas, fxCenter, fxConfig, fxEventsFor,
   isSequencerAvailable, jb2aPaths, playTileFX, stopTileFX, parseFXLayers, parseLayerOrder
 } from "./seqfx.mjs";
-import { resolveTile } from "./route-service.mjs";
+import { attachTargetPicker } from "./target-picker.mjs";
 import { effectAreaIsActive, setEffectAreaActive } from "./effect-area-state.mjs";
 import { JB2A_FACETS, indexJB2APaths, facetValues, filterJB2AIndex } from "./jb2a-browser-filters.mjs";
 import { MAX_DELAY_SECONDS, normalizeTiming } from "./fx-timeline.mjs";
@@ -481,6 +481,7 @@ export function wireFXConfig(container, tile, application) {
   const wireLayer = row => {
     if (row.dataset.ctnLayerWired) return;
     row.dataset.ctnLayerWired = "true";
+    attachTargetPicker(row.querySelector(`[data-ctn-layer-field="otherTileUuid"], [name="${field("otherTileUuid")}"]`), { filterUsed: false });
     const primary = row.dataset.ctnFxLayer === "primary";
     const read = () => primary ? liveConfig(tile, root) : {
       ...liveConfig(tile, root), ...extractLayer(row), enabled: true, layers: [], layerOrder: []

@@ -11,6 +11,7 @@ import {
   TRIGGER_STATES,
   TRIGGER_ZONE_ICON
 } from "./constants.mjs";
+import { centerTileOn } from "./canvas-placement.mjs";
 import { requestTriggeredActorTransition } from "./navigation-service.mjs";
 import { emitVisualFX, stopTileFX } from "./seqfx.mjs";
 import { TRIGGER_AREA, containsTriggerArea, tokenInsideTriggerArea, scopedTriggerData, hasEffectConsequences } from "./trigger-areas.mjs";
@@ -33,11 +34,6 @@ const recentMovementTriggers = new Set();
 const warnedLockedTokens = new Map();
 // Serialize Toggle interactions on each source Tile; two clients must not both read OFF.
 const toggleQueues = new Map();
-
-let armedPlacement = false;
-let placementCanvas = null;
-let placementPointerHandler = null;
-let placementEscapeHandler = null;
 
 function primaryGM() {
   return [...game.users]
@@ -195,7 +191,7 @@ function saveIsActive(data) {
     && data.saveState === TRIGGER_SAVE_STATES.ON);
 }
 
-function validTriggerDestination(data) {
+export function validTriggerDestination(data) {
   if (!data?.transitionEnabled || !data.transitionSceneUuid || !data.transitionArrivalUuid) return false;
   const scene = resolveScene(data.transitionSceneUuid);
   const arrival = resolveTile(data.transitionArrivalUuid);
@@ -381,7 +377,7 @@ function movementKey(token, movement) {
   return `${token.uuid}:${movement?.id ?? `${movement?.destination?.x}:${movement?.destination?.y}`}`;
 }
 
-function triggerLockData(token) {
+export function triggerLockData(token) {
   return token?.getFlag?.(MODULE_ID, LOCK_FLAG) ?? null;
 }
 
@@ -457,7 +453,7 @@ function onPreMoveToken(token, movement, operation = {}) {
   if (shouldPause) return false;
 }
 
-async function setTokenLock(token, { triggerUuid, resolutionId, userId }) {
+export async function setTokenLock(token, { triggerUuid, resolutionId, userId }) {
   if (!token) return;
   await token.setFlag(MODULE_ID, LOCK_FLAG, {
     active: true,
@@ -467,7 +463,7 @@ async function setTokenLock(token, { triggerUuid, resolutionId, userId }) {
   });
 }
 
-async function clearTokenLock(token) {
+export async function clearTokenLock(token) {
   if (!token) return;
   try {
     await token.unsetFlag(MODULE_ID, LOCK_FLAG);
@@ -477,7 +473,7 @@ async function clearTokenLock(token) {
   localMovementLocks.delete(token.uuid);
 }
 
-function emitReleaseToUser(userId, tokenUuid) {
+export function emitReleaseToUser(userId, tokenUuid) {
   if (!userId) return;
   game.socket.emit(SOCKET_NAME, {
     type: "trigger-release-local",
@@ -563,6 +559,16 @@ function resolutionSaveRequired(data, resolution) {
   return Boolean(saveIsActive(data) && supportsTriggerRules());
 }
 
+/** A transfer replaces the source Token, so the card falls back to the stored Actor. */
+function resolutionActor(token, resolution) {
+  if (token) return actorOfToken(token);
+  try {
+    return fromUuidSync(resolution?.actorUuid ?? "") ?? null;
+  } catch (_error) {
+    return null;
+  }
+}
+
 function resolutionEligibility(trigger, token, resolution) {
   const area = resolution.area ?? TRIGGER_AREA.SOURCE;
   const data = scopedTriggerData(triggerData(trigger), area);
@@ -570,7 +576,7 @@ function resolutionEligibility(trigger, token, resolution) {
   // reopens as a *different* effect-area session.
   const areaAvailable = area !== TRIGGER_AREA.EFFECT || (effectAreaIsActive(trigger)
     && resolution.effectSessionId === effectAreaSessionId(trigger));
-  const actor = actorOfToken(token);
+  const actor = resolutionActor(token, resolution);
   const components = getTriggerDamageComponents(data);
   const saveRequired = resolutionSaveRequired(data, resolution);
   const saveResolved = resolution.saveResult !== null;
@@ -691,7 +697,7 @@ function renderResolutionCard(trigger, token, resolution) {
 async function updateResolutionMessage(message, resolution) {
   const trigger = resolveTile(resolution.triggerUuid);
   const token = resolveToken(resolution.tokenUuid);
-  if (!trigger || !token) return;
+  if (!trigger || (!token && !resolutionActor(null, resolution))) return;
   resolution.resolved = resolutionIsComplete(trigger, token, resolution);
   await message.update({
     content: renderResolutionCard(trigger, token, resolution),
@@ -836,7 +842,7 @@ async function maybeAutomaticTransition(trigger, token, resolution) {
   const succeeded = await requestTriggeredActorTransition({ sourceToken: token, targetScene: scene, arrivalTile: arrival });
   if (!succeeded) return false;
   resolution.transitionDone = true;
-  if (context.locked) {
+  if (context.locked && resolveToken(resolution.tokenUuid)) {
     await clearTokenLock(token);
     emitReleaseToUser(resolution.requesterId, token.uuid);
   }
@@ -850,9 +856,11 @@ async function handleResolutionAction(message, action, button = null) {
 
   const trigger = resolveTile(resolution.triggerUuid);
   const token = resolveToken(resolution.tokenUuid);
-  const actor = actorOfToken(token);
+  const actor = resolutionActor(token, resolution);
   const data = scopedTriggerData(triggerData(trigger), resolution.area ?? TRIGGER_AREA.SOURCE);
-  if (!trigger || !token || !actor || !data) return;
+  if (!trigger || !actor || !data) return;
+  // Only the damage buttons still make sense once the source Token has travelled.
+  if (!token && !["roll-damage", "apply-damage", "resolve-trigger"].includes(action)) return;
 
   if (action === "save-pass" || action === "save-fail") {
     resolution.saveResult = action === "save-pass";
@@ -1146,69 +1154,32 @@ function onRenderChatMessage(message, html) {
   });
 }
 
-function getCanvasElement() {
-  return canvas?.app?.canvas ?? canvas?.app?.view ?? null;
+function nextTriggerName(scene, baseName) {
+  const used = new Set([...(scene?.tiles ?? [])].map((tile) => String(tile.name ?? "")));
+  let index = 1;
+  while (used.has(`${baseName} ${index}`)) index += 1;
+  return `${baseName} ${index}`;
 }
 
-function disarmTriggerPlacement() {
-  armedPlacement = false;
-  if (placementCanvas && placementPointerHandler) {
-    placementCanvas.removeEventListener("pointerup", placementPointerHandler, { capture: true });
-  }
-  if (placementEscapeHandler) window.removeEventListener("keydown", placementEscapeHandler);
-  placementCanvas = null;
-  placementPointerHandler = null;
-  placementEscapeHandler = null;
-}
-
-async function createTriggerTile(event) {
-  if (!canvas?.ready || !canvas.scene || !game.user?.isGM) return;
-  const size = Math.max(50, Number(canvas.scene.grid?.size) || 100);
-  const point = canvas.canvasCoordinatesFromClient({ x: event.clientX, y: event.clientY });
-  const data = defaultTriggerData();
-  const [created] = await canvas.scene.createEmbeddedDocuments("Tile", [{
-    name: `${game.i18n.localize("CTN.Trigger.DefaultName")}: ${canvas.scene.name}`,
+/** Create a Trigger centred on a point of any Scene. `overrides` only
+ * sets fields that the CTN tab already exposes. */
+export async function createTriggerTile(scene, point, { overrides = {}, name = "", image = TRIGGER_ZONE_ICON, flags = {} } = {}) {
+  if (!scene || !game.user?.isGM) return null;
+  const size = Math.max(50, Number(scene.grid?.size) || 100);
+  const data = { ...defaultTriggerData(), ...overrides };
+  const [created] = await scene.createEmbeddedDocuments("Tile", [{
+    name: name || nextTriggerName(scene, game.i18n.localize("CTN.Trigger.DefaultName")),
     x: Math.round(point.x - size / 2),
     y: Math.round(point.y - size / 2),
     width: size,
     height: size,
-    hidden: true,
-    texture: { src: TRIGGER_ZONE_ICON },
-    flags: { [MODULE_ID]: { trigger: data } }
+    hidden: data.initialVisibility === TRIGGER_INITIAL_VISIBILITY.HIDDEN,
+    texture: { src: image },
+    flags: { [MODULE_ID]: { ...flags, trigger: data } }
   }]);
 
-  if (created) {
-    ui.notifications.info(game.i18n.localize("CTN.Trigger.Created"));
-    setTimeout(() => created.sheet?.render?.(true), 50);
-  }
-}
-
-export function armTriggerPlacement() {
-  if (!game.user?.isGM || !canvas?.ready) return;
-  disarmTriggerPlacement();
-  placementCanvas = getCanvasElement();
-  if (!(placementCanvas instanceof HTMLCanvasElement)) return;
-
-  armedPlacement = true;
-  ui.notifications.info(game.i18n.localize("CTN.Trigger.ArmedPlacement"));
-
-  placementPointerHandler = (event) => {
-    if (!armedPlacement || event.button !== 0) return;
-    event.preventDefault();
-    event.stopPropagation();
-    event.stopImmediatePropagation();
-    disarmTriggerPlacement();
-    void createTriggerTile(event);
-  };
-
-  placementEscapeHandler = (event) => {
-    if (event.key !== "Escape") return;
-    disarmTriggerPlacement();
-    ui.notifications.info(game.i18n.localize("CTN.Trigger.PlacementCancelled"));
-  };
-
-  placementCanvas.addEventListener("pointerup", placementPointerHandler, { capture: true });
-  window.addEventListener("keydown", placementEscapeHandler);
+  if (created) await centerTileOn(created, point);
+  return created ?? null;
 }
 
 export async function releaseAllPausedTokens() {
@@ -1263,6 +1234,10 @@ async function handleArrivalMaterialized({ tokenUuids = [] } = {}) {
       paused: shouldPause
     });
   }
+}
+
+function getCanvasElement() {
+  return canvas?.app?.canvas ?? canvas?.app?.view ?? null;
 }
 
 let boundTriggerClickCanvas = null;
@@ -1333,7 +1308,6 @@ export function registerTriggerHooks() {
   Hooks.on("deleteToken", onDeleteToken);
   Hooks.on(ARRIVAL_MATERIALIZED_HOOK, (payload) => void handleArrivalMaterialized(payload));
   Hooks.on("renderChatMessageHTML", onRenderChatMessage);
-  Hooks.on("canvasTearDown", disarmTriggerPlacement);
 }
 
 export function initializeTriggerSocket() {

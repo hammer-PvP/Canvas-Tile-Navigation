@@ -531,6 +531,15 @@ export async function requestTriggeredActorTransition({ sourceToken, targetScene
   if (!actor) return false;
 
   const sourceScene = sourceToken.parent;
+
+  // Within one Scene the Token only moves. Nothing is created, pulled or cleaned up.
+  if (sourceScene?.id === targetScene.id) {
+    if (!await repositionExistingTokenAtArrival(sourceToken, targetScene, arrivalTile)) return false;
+    emitArrivalMaterialized([sourceToken], { reason: "trigger-transition" });
+    emitVisualFX(arrivalTile, "arrival", sourceToken);
+    return true;
+  }
+
   const requester = userForActor(actor, { activeOnly: true });
 
   try {

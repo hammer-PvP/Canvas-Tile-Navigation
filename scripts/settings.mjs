@@ -151,6 +151,23 @@ export function registerSettings() {
     default: LABEL_DISPLAY.HOVER
   });
 
+  game.settings.register(MODULE_ID, "showTips", {
+    name: "CTN.Settings.ShowTips.Name",
+    hint: "CTN.Settings.ShowTips.Hint",
+    scope: "client",
+    config: true,
+    type: Boolean,
+    default: true
+  });
+
+  // Last options used for each type in the insertion guide.
+  game.settings.register(MODULE_ID, "guideChoices", {
+    scope: "client",
+    config: false,
+    type: Object,
+    default: {}
+  });
+
   game.settings.registerMenu(MODULE_ID, "regionTransferManager", {
     name: "CTN.RegionTransfer.Title", label: "CTN.RegionTransfer.MenuLabel", hint: "CTN.RegionTransfer.MenuHint",
     icon: "fa-solid fa-arrows-turn-right", type: RegionTransferManager, restricted: true

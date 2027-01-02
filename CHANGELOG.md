@@ -1,5 +1,35 @@
 # Changelog
 
+## v1.2.1 — Insertion window fix (2027-01-02)
+
+### Fixed
+- **Insert CTN Tile** opens its window again. In v1.2.0 the window overwrote the configuration that Foundry reads when rendering it and failed with "Cannot read properties of undefined (reading 'frame')".
+
+### Compatibility
+- No flags, settings or saved data changed.
+
+## v1.2.0 — Guided insertion, Scene tags and target picker (2027-01-02)
+
+### Added
+- **Insert CTN Tile** replaces the three creation buttons. The GM chooses the type, direction and behavior, clicks the map, and clicks the arrival in the destination Scene. CTN creates, connects and names both sides. A cancelled or failed insertion leaves no Tiles.
+- Scene tags built from folder and Scene initials, editable and stored on the Scene on first use. Both sides of a connection share a numbered code, with an optional nickname.
+- Target picker for every destination field: Scenes grouped by folder, search by Scene, folder, tag or point, a numbered minimap and a filter for free points. It replaces the long lists and the Hide Linked Destinations control.
+- Two-way Passages can ask for a Saving Throw, hold the Token, wait for GM confirmation and reveal themselves after use. All are off by default and set per side.
+- Route Manager search, pending filter and paging. Disconnected Passages and mechanisms without a valid destination are listed.
+- Help bubbles in the insertion window and in the CTN tab, with a per-browser setting.
+
+### Changed
+- Interface names: Navigation Link is now Group Travel, Transition Tile is Passage, Trigger Tile is Trap or Mechanism, and One-Way Arrival is Arrival Point.
+- The Arrival Point description states that it serves traps, with or without damage, and ordinary one-way trips.
+
+### Fixed
+- The damage button on a Trigger card keeps working after an automatic transfer moves the Token to another Scene.
+- A Trigger that leads to an Arrival Point in the same Scene no longer deletes the Token it just moved.
+
+### Compatibility
+- Existing Tiles keep their names, flags and behavior; no migration is needed. New flags are optional: `tag` on Scenes, `link` on Tiles created by the guide, and the Passage options. Earlier versions ignore them, so a Passage set to ask for a Saving Throw would cross directly after a downgrade.
+- Scene drag-and-drop and the Shift bypass are unchanged.
+
 ## v1.1.22 — Thumbnails in the CTN Library (2027-01-01)
 
 ### Changed

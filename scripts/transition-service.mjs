@@ -1,11 +1,15 @@
+import { centerTileOn } from "./canvas-placement.mjs";
 import {
   ICONS,
   ICON_PATHS,
   MODULE_ID,
   SOCKET_NAME,
   TRANSITION_ACTIVATIONS,
-  TRANSITION_STATUS
+  TRANSITION_STATUS,
+  TRIGGER_CONDITIONS,
+  TRIGGER_PAUSE
 } from "./constants.mjs";
+import { requestPassage } from "./passage-gate.mjs";
 import { resolveTile } from "./route-service.mjs";
 import { emitVisualFX } from "./seqfx.mjs";
 import { interactionBounds, interactionContainsPoint, tokenInsideInteraction } from "./interaction-area.mjs";
@@ -20,11 +24,6 @@ import {
 const EFFECT_MS = 250;
 const TRANSITION_TIMEOUT_MS = 30_000;
 const SAMPLE_DIVISOR = 4;
-
-let armedPlacement = false;
-let placementCanvas = null;
-let placementPointerHandler = null;
-let placementEscapeHandler = null;
 
 let boundCanvas = null;
 let pointerUpHandler = null;
@@ -98,6 +97,16 @@ export function transitionData(tile) {
     connectedTileUuid: String(raw.connectedTileUuid ?? ""),
     activation,
     effectEnabled: bool(raw.effectEnabled, false),
+    // Added in 1.2.0. Absent on older Tiles, which keep crossing directly.
+    saveEnabled: bool(raw.saveEnabled, false),
+    saveAbility: String(raw.saveAbility || "dex"),
+    saveDC: Number(raw.saveDC) || 10,
+    saveCondition: raw.saveCondition === TRIGGER_CONDITIONS.FAILED_SAVE
+      ? TRIGGER_CONDITIONS.FAILED_SAVE
+      : TRIGGER_CONDITIONS.SUCCESSFUL_SAVE,
+    pauseMode: raw.pauseMode === TRIGGER_PAUSE.ON_TRIGGER ? TRIGGER_PAUSE.ON_TRIGGER : TRIGGER_PAUSE.NEVER,
+    transitionMode: raw.transitionMode === "gm" ? "gm" : "automatic",
+    revealEnabled: bool(raw.revealEnabled, false),
     hidden: Boolean(tile?.hidden)
   };
 }
@@ -212,6 +221,16 @@ export async function disconnectTransition(tile) {
   }
 }
 
+/** Connect two disconnected Passages in both directions. */
+export async function pairTransitions(a, b) {
+  if (!game.user?.isGM || !a || !b || a.uuid === b.uuid) return false;
+  if ([a, b].some((tile) => transitionStatus(tile) !== TRANSITION_STATUS.DISCONNECTED)) return false;
+  const path = `flags.${MODULE_ID}.transition.connectedTileUuid`;
+  await a.update({ [path]: b.uuid }, { ctnTransitionPairing: true });
+  await b.update({ [path]: a.uuid }, { ctnTransitionPairing: true });
+  return true;
+}
+
 async function reconcilePair(tile, oldUuid, newUuid) {
   if (oldUuid && oldUuid !== newUuid) {
     const oldPartner = resolveTile(oldUuid);
@@ -296,70 +315,29 @@ function getCanvasElement() {
   return canvas?.app?.canvas ?? canvas?.app?.view ?? null;
 }
 
-function getTileSize() {
-  const size = Number(canvas?.scene?.grid?.size ?? canvas?.grid?.size);
+function getTileSize(scene) {
+  const size = Number(scene?.grid?.size);
   return Number.isFinite(size) && size > 0 ? Math.round(size) : 100;
 }
 
-function disarmTransitionPlacement() {
-  armedPlacement = false;
-  if (placementCanvas && placementPointerHandler) {
-    placementCanvas.removeEventListener("pointerup", placementPointerHandler, { capture: true });
-  }
-  if (placementEscapeHandler) window.removeEventListener("keydown", placementEscapeHandler);
-  placementCanvas = null;
-  placementPointerHandler = null;
-  placementEscapeHandler = null;
-}
-
-async function createTransitionTile(event) {
-  if (!canvas?.ready || !canvas.scene || !game.user?.isGM) return;
-  const size = getTileSize();
-  const point = canvas.canvasCoordinatesFromClient({ x: event.clientX, y: event.clientY });
-  const data = defaultTransitionData(canvas.scene);
-  const [created] = await canvas.scene.createEmbeddedDocuments("Tile", [{
+/** Create a Passage centred on a point of any Scene. Pair it with pairTransitions. */
+export async function createTransitionTile(scene, point, { overrides = {}, hidden = false, image = ICON_PATHS[ICONS.ENTER_DOOR], flags = {} } = {}) {
+  if (!scene || !game.user?.isGM) return null;
+  const size = getTileSize(scene);
+  const data = { ...defaultTransitionData(scene), ...overrides };
+  const [created] = await scene.createEmbeddedDocuments("Tile", [{
     name: `CTN Transition: ${data.name}`,
     x: Math.round(point.x - size / 2),
     y: Math.round(point.y - size / 2),
     width: size,
     height: size,
-    hidden: false,
-    texture: { src: ICON_PATHS[ICONS.ENTER_DOOR] },
-    flags: { [MODULE_ID]: { transition: data } }
+    hidden,
+    texture: { src: image },
+    flags: { [MODULE_ID]: { ...flags, transition: data } }
   }]);
 
-  if (created) {
-    ui.notifications.info(localized("CTN.Transition.Created", { name: data.name }));
-    setTimeout(() => created.sheet?.render?.(true), 50);
-  }
-}
-
-export function armTransitionPlacement() {
-  if (!game.user?.isGM || !canvas?.ready) return;
-  disarmTransitionPlacement();
-  placementCanvas = getCanvasElement();
-  if (!(placementCanvas instanceof HTMLCanvasElement)) return;
-
-  armedPlacement = true;
-  ui.notifications.info(game.i18n.localize("CTN.Transition.ArmedPlacement"));
-
-  placementPointerHandler = (event) => {
-    if (!armedPlacement || event.button !== 0) return;
-    event.preventDefault();
-    event.stopPropagation();
-    event.stopImmediatePropagation();
-    disarmTransitionPlacement();
-    void createTransitionTile(event);
-  };
-
-  placementEscapeHandler = (event) => {
-    if (event.key !== "Escape") return;
-    disarmTransitionPlacement();
-    ui.notifications.info(game.i18n.localize("CTN.Transition.PlacementCancelled"));
-  };
-
-  placementCanvas.addEventListener("pointerup", placementPointerHandler, { capture: true });
-  window.addEventListener("keydown", placementEscapeHandler);
+  if (created) await centerTileOn(created, point);
+  return created ?? null;
 }
 
 function belongsToCurrentScene(tile) {
@@ -413,7 +391,7 @@ function rectGap(a, b) {
   return Math.hypot(dx, dy);
 }
 
-function tokenWithinTransitionRange(token, tile) {
+export function tokenWithinTransitionRange(token, tile) {
   if (!token || token.parent?.id !== tile?.parent?.id) return false;
   const gridSize = Number(tile.parent?.grid?.size) || 100;
   const gridless = tile.parent?.grid?.type === CONST.GRID_TYPES.GRIDLESS;
@@ -905,7 +883,22 @@ async function finishAuthorityPending(message) {
   }
 }
 
-async function performAuthorityTransition({ sourceTile, sourceToken, requester, method }) {
+/** Passages with a Save, a pause or GM confirmation wait for the GM card first. */
+async function authorizeTransition(request) {
+  const { sourceTile, sourceToken, requester } = request;
+  const partner = resolveTile(transitionData(sourceTile)?.connectedTileUuid);
+  for (const tile of [sourceTile, partner]) {
+    if (tile?.hidden && transitionData(tile)?.revealEnabled) await tile.update({ hidden: false });
+  }
+  const waiting = await requestPassage(request);
+  if (!waiting) return performAuthorityTransition(request);
+  // The request is now on the GM card: free this activation on the asking client.
+  localActivationLocks.delete(sourceToken.uuid);
+  if (!requester.isGM) emitToUser("transition-complete", requester.id, { tokenUuid: sourceToken.uuid, reason: waiting });
+  return false;
+}
+
+export async function performAuthorityTransition({ sourceTile, sourceToken, requester, method }) {
   const sourceData = transitionData(sourceTile);
   const targetTile = resolveTile(sourceData.connectedTileUuid);
   if (!targetTile || transitionStatus(sourceTile) !== TRANSITION_STATUS.CONNECTED) {
@@ -938,7 +931,7 @@ async function performAuthorityTransition({ sourceTile, sourceToken, requester, 
       authorityLocks.delete(sourceToken.uuid);
       localActivationLocks.delete(sourceToken.uuid);
       if (!requester.isGM) emitToUser("transition-complete", requester.id, { tokenUuid: sourceToken.uuid });
-      return;
+      return true;
     }
 
     const actor = tokenActor(sourceToken);
@@ -964,7 +957,7 @@ async function performAuthorityTransition({ sourceTile, sourceToken, requester, 
       if (effectEnabled) broadcastEffect(targetToken.uuid, "in");
       authorityLocks.delete(sourceToken.uuid);
       localActivationLocks.delete(sourceToken.uuid);
-      return;
+      return true;
     }
 
     const transitionId = randomId();
@@ -1005,6 +998,7 @@ async function performAuthorityTransition({ sourceTile, sourceToken, requester, 
       tokenUuid: sourceToken.uuid
     });
     targetScene.pullUsers([targetUser.id]);
+    return true;
   } catch (error) {
     console.error(`${MODULE_ID} | Transition failed`, error);
     authorityLocks.delete(sourceToken.uuid);
@@ -1039,7 +1033,7 @@ export async function requestTransitionActivation(tile, token, method, { already
   }
 
   if (game.user?.isGM) {
-    await performAuthorityTransition({ sourceTile: tile, sourceToken: token, requester: game.user, method });
+    await authorizeTransition({ sourceTile: tile, sourceToken: token, requester: game.user, method });
     return true;
   }
 
@@ -1148,7 +1142,7 @@ async function handleSocketMessage(message) {
       failActivation(message.requesterId, message.sourceTokenUuid, "CTN.Transition.Failed");
       return;
     }
-    await performAuthorityTransition({ sourceTile, sourceToken, requester, method: message.method });
+    await authorizeTransition({ sourceTile, sourceToken, requester, method: message.method });
     return;
   }
 
@@ -1168,7 +1162,6 @@ export function registerTransitionHooks() {
   });
   Hooks.on("canvasTearDown", () => {
     unbindCanvasInteraction();
-    disarmTransitionPlacement();
   });
   Hooks.on("createTile", (tile) => {
     if (belongsToCurrentScene(tile)) rebuildTransitionCache();

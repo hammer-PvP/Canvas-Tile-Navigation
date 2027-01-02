@@ -58,7 +58,9 @@ import { linkedData, linkedIsActive, linkedSourceCandidates, setLinkedActive, de
 import { effectAreaIsActive, setEffectAreaActive } from "./effect-area-state.mjs";
 
 import { assetLibrary } from "./asset-library.mjs";
-import { wireDestinationFilter, ensureCurrentOption } from "./destination-filter.mjs";
+import { ensureCurrentOption } from "./destination-filter.mjs";
+import { addFieldTips } from "./field-tips.mjs";
+import { attachTargetPicker, pointLabel } from "./target-picker.mjs";
 
 const escapeHTML = (value) => foundry.utils.escapeHTML(String(value ?? ""));
 
@@ -309,12 +311,10 @@ function triggerConfigHTML(tile, data) {
             ${option('automatic', localized('CTN.Trigger.Automatic'), data.transitionMode ?? 'gm')}
           </select></div></div>
         <div class="form-group"><label>${escapeHTML(localized("CTN.TileConfig.TargetScene"))}</label>
-          <div class="form-fields ctn-scene-search-fields"><input type="search" data-ctn-trigger-scene-search placeholder="${escapeHTML(localized('CTN.Trigger.SearchScene'))}" autocomplete="off">
-          <select data-ctn-trigger-scene name="${base}.transitionSceneUuid">
+          <div class="form-fields"><select data-ctn-trigger-scene name="${base}.transitionSceneUuid">
             <option value="">${escapeHTML(localized("CTN.Trigger.NoTransition"))}</option>${sceneOptions(data.transitionSceneUuid)}</select></div></div>
         <div class="form-group"><label>${escapeHTML(localized("CTN.Trigger.Arrival"))}</label>
-          <div class="form-fields ctn-scene-search-fields"><input type="search" data-ctn-trigger-arrival-search placeholder="${escapeHTML(localized('CTN.Trigger.SearchArrival'))}" autocomplete="off">
-          <select data-ctn-trigger-arrival name="${base}.transitionArrivalUuid">${triggerArrivalOptions(data.transitionSceneUuid, data.transitionArrivalUuid)}</select></div></div>
+          <div class="form-fields"><select data-ctn-trigger-arrival name="${base}.transitionArrivalUuid">${triggerArrivalOptions(data.transitionSceneUuid, data.transitionArrivalUuid)}</select></div></div>
         <p class="hint ctn-trigger-warning" data-ctn-trigger-transition-hint hidden>${escapeHTML(localized("CTN.Trigger.NeedDestination"))}</p>
         <div class="form-group" data-ctn-trigger-save-only><label>${escapeHTML(localized("CTN.Trigger.TransitionCondition"))}</label>
           <div class="form-fields"><select name="${base}.transitionCondition">${transitionConditions}</select></div></div>
@@ -580,7 +580,15 @@ function transitionStatusHTML(tile) {
   return `<span class="ctn-route-status ${css}">${escapeHTML(transitionStatusLabel(status))}</span>`;
 }
 
+/** Foundry drops unchecked boxes on submit, so a hidden field carries the value. */
+function passageCheckHTML(key, checked, label, [on, off] = ["true", "false"]) {
+  return `<div class="form-group"><label>${escapeHTML(label)}</label><div class="form-fields">
+    <input type="hidden" name="flags.${MODULE_ID}.transition.${key}" value="${checked ? on : off}">
+    <input type="checkbox" data-ctn-passage-check="${key}" data-on="${on}" data-off="${off}" aria-label="${escapeHTML(label)}" ${checked ? "checked" : ""}></div></div>`;
+}
+
 function transitionConfigHTML(tile, data) {
+  const base = `flags.${MODULE_ID}.transition`;
   const activationOptions = [
     [TRANSITION_ACTIVATIONS.SINGLE, localized("CTN.Transition.ActivationSingle")],
     [TRANSITION_ACTIVATIONS.DOUBLE, localized("CTN.Transition.ActivationDouble")],
@@ -651,6 +659,27 @@ function transitionConfigHTML(tile, data) {
       </div>
       <p class="hint">${escapeHTML(localized("CTN.Transition.EffectHint"))}</p>
       <p class="hint">${escapeHTML(localized("CTN.Transition.PairHint"))}</p>
+      <hr>
+      ${passageCheckHTML("saveEnabled", data.saveEnabled, localized("CTN.Passage.AskSave"))}
+      <div data-ctn-passage-section="saveEnabled">
+        ${supportsTriggerRules() ? "" : `<p class="hint">${escapeHTML(localized("CTN.Trigger.SystemRuleUnsupportedHint"))}</p>`}
+        <div class="form-group"><label>${escapeHTML(localized("CTN.Trigger.Ability"))}</label>
+          <div class="form-fields"><select name="${base}.saveAbility" ${supportsTriggerRules() ? "" : "disabled"}>${abilityChoices()
+            .map((entry) => option(entry.id, entry.label, data.saveAbility)).join("")}</select></div></div>
+        <div class="form-group"><label>${escapeHTML(localized("CTN.Trigger.DC"))}</label>
+          <div class="form-fields"><input type="number" min="1" step="1" name="${base}.saveDC" value="${data.saveDC}"></div></div>
+        <div class="form-group"><label>${escapeHTML(localized("CTN.Guide.WhoCrosses"))}</label>
+          <div class="form-fields"><select name="${base}.saveCondition">
+            ${option(TRIGGER_CONDITIONS.SUCCESSFUL_SAVE, localized("CTN.Guide.CrossPass"), data.saveCondition)}
+            ${option(TRIGGER_CONDITIONS.FAILED_SAVE, localized("CTN.Guide.CrossFail"), data.saveCondition)}</select></div></div>
+      </div>
+      <div class="form-group"><label>${escapeHTML(localized("CTN.Guide.Transfer"))}</label>
+        <div class="form-fields"><select name="${base}.transitionMode">
+          ${option("automatic", localized("CTN.Guide.TransferAutomatic"), data.transitionMode)}
+          ${option("gm", localized("CTN.Guide.TransferGM"), data.transitionMode)}</select></div></div>
+      <div data-ctn-passage-lock>${passageCheckHTML("pauseMode", data.pauseMode === TRIGGER_PAUSE.ON_TRIGGER, localized("CTN.Guide.Lock"), [TRIGGER_PAUSE.ON_TRIGGER, TRIGGER_PAUSE.NEVER])}</div>
+      ${passageCheckHTML("revealEnabled", data.revealEnabled, localized("CTN.Passage.Reveal"))}
+      <p class="hint">${escapeHTML(localized("CTN.Passage.EachSide"))}</p>
     </fieldset>
   `;
 }
@@ -676,6 +705,25 @@ function wireTransitionConfig(container, tile) {
     effectValue.dispatchEvent(new Event("change", { bubbles: true }));
   });
 
+  const activation = root.querySelector(`[name="flags.${MODULE_ID}.transition.activation"]`);
+  const refreshGate = () => {
+    for (const check of root.querySelectorAll("[data-ctn-passage-check]")) {
+      const section = root.querySelector(`[data-ctn-passage-section="${check.dataset.ctnPassageCheck}"]`);
+      if (section) section.hidden = !check.checked;
+    }
+    root.querySelector("[data-ctn-passage-lock]").hidden = activation.value !== TRANSITION_ACTIVATIONS.ENTER;
+  };
+  activation.addEventListener("change", refreshGate);
+  for (const check of root.querySelectorAll("[data-ctn-passage-check]")) {
+    check.addEventListener("change", () => {
+      const field = check.previousElementSibling;
+      field.value = check.checked ? check.dataset.on : check.dataset.off;
+      field.dispatchEvent(new Event("change", { bubbles: true }));
+      refreshGate();
+    });
+  }
+  refreshGate();
+
   root.querySelector("[data-ctn-transition-disconnect]")?.addEventListener("click", async () => {
     await disconnectTransition(tile);
     tile.sheet?.render?.(true);
@@ -689,7 +737,7 @@ function linkedConfigHTML(tile, { inline = false } = {}) {
   const base = `flags.${MODULE_ID}.linkedActivation`;
   const sources = linkedSourceCandidates(tile);
   const options = sources.map((other) => option(other.uuid,
-    `${other.parent?.name ?? ""} — ${other.name ?? other.id}`, data.sourceTileUuid)).join("");
+    `${other.parent?.name ?? ""} — ${pointLabel(other)}`, data.sourceTileUuid)).join("");
   const validSource = sources.some((other) => other.uuid === data.sourceTileUuid);
   const missing = data.sourceTileUuid && !validSource;
   return `<${inline ? 'div' : 'fieldset'} class="${inline ? 'ctn-linked-config ctn-linked-inline' : 'ctn-config ctn-linked-config'}" data-ctn-linked-config>
@@ -1178,12 +1226,12 @@ function wireTriggerConfig(container, tile) {
   };
 
   ensureCurrentOption(arrivalSelect, triggerData(tile)?.transitionArrivalUuid);
-  wireDestinationFilter(sceneSelect, { hide: false, searchInput: root.querySelector('[data-ctn-trigger-scene-search]') });
-  const arrivalFilter = wireDestinationFilter(arrivalSelect, { searchInput: root.querySelector('[data-ctn-trigger-arrival-search]') });
+  attachTargetPicker(sceneSelect, { scenesOnly: true });
+  const arrivalPicker = attachTargetPicker(arrivalSelect);
   sceneSelect?.addEventListener("change", () => {
     if (!arrivalSelect) return;
     arrivalSelect.innerHTML = triggerArrivalOptions(sceneSelect.value, "");
-    arrivalFilter?.refreshCatalog();
+    arrivalPicker?.refresh();
     arrivalSelect.dispatchEvent(new Event("change", { bubbles: true }));
   });
   arrivalSelect?.addEventListener("change", refresh);
@@ -1245,20 +1293,23 @@ export function registerTileConfigHooks() {
 
     if (transition || trigger) wireAssetConfig(host, tile);
     wireFXConfig(host, tile, application);
-    if (transition || trigger) wireLinkedConfig(host, tile);
+    if (transition || trigger) {
+      wireLinkedConfig(host, tile);
+      attachTargetPicker(host.querySelector("[data-ctn-linked-source]"), { filterUsed: false });
+    }
     if (transition) {
-      wireDestinationFilter(host.querySelector(`[name="flags.${MODULE_ID}.transition.connectedTileUuid"]`));
+      attachTargetPicker(host.querySelector(`[name="flags.${MODULE_ID}.transition.connectedTileUuid"]`));
     } else if (!trigger && isArrivalPoint(tile)) {
-      wireDestinationFilter(host.querySelector('[data-ctn-incoming-route]'));
+      attachTargetPicker(host.querySelector('[data-ctn-incoming-route]'));
     } else if (!trigger && nav?.enabled) {
       for (const key of ['pairedReturnLinkUuid', 'oneWayArrivalUuid']) {
         const select = host.querySelector(`[name="flags.${MODULE_ID}.navigation.${key}"]`);
         ensureCurrentOption(select, nav[key]);
-        wireDestinationFilter(select);
+        attachTargetPicker(select);
       }
       const sceneSelect = host.querySelector(`[name="flags.${MODULE_ID}.navigation.targetSceneUuid"]`);
       ensureCurrentOption(sceneSelect, nav.targetSceneUuid);
-      wireDestinationFilter(sceneSelect, { hide: false });
+      attachTargetPicker(sceneSelect, { scenesOnly: true });
     }
     if (transition) wireTransitionConfig(host, tile);
     else if (trigger) wireTriggerConfig(host, tile);
@@ -1266,6 +1317,7 @@ export function registerTileConfigHooks() {
       wireRouteModeVisibility(host);
       if (isArrivalPoint(tile)) wireIncomingRoute(host, tile);
     }
+    addFieldTips(host);
   });
 
   Hooks.on('updateTile', (tile) => {
